@@ -1,62 +1,134 @@
-# 双截龙 II：复仇（Double Dragon II: The Revenge）— FC 7关像素重制版
+# 双截龙 II：复仇（Double Dragon II: The Revenge）— FC 9关单人终极版 v5.0.2
 
-基于 **TypeScript + Vite + HTML5 Canvas + Web Audio API (2A03)** 构建的模块化现代复古清版动作游戏，零外部 CDN 依赖，支持离线运行、键盘双打、触控手柄与 USB/蓝牙手柄直连。
+基于 **TypeScript + Vite + HTML5 Canvas + Web Audio API (2A03)** 构建的纯单人 9 关 FC 像素重制版，内置 **Win11 64 位原生单文件 `.exe`**（WebView2 桌面外壳，零额外 DLL 依赖，纯离线运行）。
+
+> **Win11 直接游玩**：下载 [`release/DoubleDragon2_FC_Win11.exe`](https://github.com/youngerboye/double-dragon-2-fc/raw/main/release/DoubleDragon2_FC_Win11.exe)（约 6.9 MB），双击即可运行（无浏览器地址栏与黑框控制台，高分自动持久化保存）。
+
+---
+
+## 操作按钮与出招大全
+
+### 1. 键盘操作（支持左手 WASD 或右手方向键）
+
+| 功能 | 主键位 | 备用键位 | 说明 |
+| :--- | :--- | :--- | :--- |
+| **移动 / 上下爬梯** | `W` `A` `S` `D` | `↑` `↓` `←` `→` | 靠近铁梯按 `W`/`↑` 爬上、`S`/`↓` 爬下 |
+| **左打（FC 原版）/ 拳连击（现代）** | `J` | `Z` | FC 原版模式：面向左出拳、面向右转身踢腿；现代模式：三连拳 |
+| **右打（FC 原版）/ 踢腿（现代）** | `K` | `X` | FC 原版模式：面向右出拳、面向左转身踢腿；现代模式：高踢腿 |
+| **跳跃 / 空中旋风腿** | `L` 或 `Space` | `C` | 跳至最高点按攻击键可施放 **龙尾岚风脚（旋风腿）** |
+| **快捷键：升龙拳（天杀龙神拳）** | `U` | — | 仅 `标准手感` 下可用；`FC 硬核` 模式自动禁用 |
+| **快捷键：飞膝撞（爆魔龙神脚）** | `I` | — | 仅 `标准手感` 下可用；`FC 硬核` 模式自动禁用 |
+| **开始 / 确认 / 跳过过场 / 续关** | `Enter` | `Space`（部分界面） | 标题确认、跳过剧情过场、Game Over 续关 |
+| **暂停 / 继续游戏** | `P` | 顶部/底部 `暂停 (P)` 按钮 | 战斗中随时暂停 |
+
+> **标题画面操作**：`W`/`S` 或 `↑`/`↓` 上下选行，`A`/`D` 或 `←`/`→` 切换难度（`PRACTICE` / `WARRIOR` / `SUPREME MASTER`）与手感模式（`STANDARD` / `FC HARDCORE`），`Enter`（或鼠标直接点击画面）开始游戏。
+
+---
+
+### 2. USB / 蓝牙手柄操作（即插即用 · 标准 Gamepad API）
+
+支持 Xbox、PlayStation、8BitDo 等常见 PC 手柄直连（无需驱动配置）：
+
+| 手柄按键 | 对应功能 |
+| :--- | :--- |
+| **左摇杆 / 十字键（D-Pad）** | 移动 / 爬梯 / 菜单选择 |
+| **X / 方块（Button 2）** | 左打 / 出拳 |
+| **B / 圆圈（Button 1）** | 右打 / 踢腿 |
+| **A / 叉（Button 0）** | 跳跃 / 确认开始 |
+| **Y / 三角（Button 3）** | 升龙拳快捷键（标准手感） |
+| **RB / R1（Button 5）** | 飞膝撞快捷键（标准手感） |
+| **Start（Button 9）** | 开始游戏 / 跳过过场 |
+
+---
+
+### 3. 核心必杀技与原版互动出招表
+
+| 招式 / 动作 | 触发方式 | 效果与技巧 |
+| :--- | :--- | :--- |
+| **三连拳击** | 顺向连按攻击键 3 次 | 第 3 拳重击击飞；普通连击累积硬直可打晕敌人 |
+| **反身踢** | 按背向攻击键（或现代模式按 `K`/`X`） | 攻距更长，可**破除高难度精英敌的格挡（`BLOCKED!`）** |
+| **龙尾岚风脚（旋风腿）** | 跳跃至**最高点**按 `J`/`K`（或 `Z`/`X`） | 360° 空中回旋清场，极易把敌人踹下深渊/卡车/电梯井 |
+| **爆魔龙神脚（飞膝撞）** | **落地蹲起闪光瞬间**按顺向攻击键（标准模式也可直按 `I`） | 高速突进重创 + 残影无敌帧；`FC 硬核` 模式下纯手搓成功额外 **+250 分** |
+| **天杀龙神拳（升龙拳）** | **落地蹲起瞬间**按背向攻击或跳+攻（标准模式也可直按 `U`） | 极高挑空伤害；第 4 关可把敌人直接顶上**天花板尖刺（`CEILING SPIKE!`）** |
+| **高空落击（High Drop）** | 从脚手架高台跳下接飞踢或旋风腿 | 触发 `HIGH DROP!`，伤害提升 **1.5 倍** |
+| **倒地追击（Ground Stomp）** | 走到倒地未起身的敌人旁按拳/脚 | 补刀踩踏（`STOMP!`），延续连击数 |
+| **揪领连膝 & 过肩摔** | 打晕敌人（头顶冒星）后靠近自动揪住 → 顺向攻连膝，背向攻（或连膝2次后）过肩摔 | 甩出去的敌人会像保龄球一样撞倒后排其他敌人 |
+| **抱箱 / 举油桶砸人** | 空手贴近木箱或红铁油桶（出现 `LIFT`）按攻击举起 → 再按攻击向前砸出 | 砸翻一整排敌人（红油桶落地可弹跳滚压），撞碎爆出烤肉或武器 |
+| **重击缴械反抢** | 用必杀技或重击击飞持械敌人 | 震落敌人手中的武器（`DISARMED!`），靠近按攻击键拾取反击 |
+| **武器使用** | 捡起 `铁管 / 铁铲 / 钢链 / 飞刀 / 皮鞭 / 炸药` 后按攻击键 | `铁铲` 高伤强击飞、`钢链` 超长横扫必倒地、`炸药` 延时大范围爆破 |
+
+---
+
+### 4. 界面顶部与底部功能按钮说明
+
+- **`键位：FC原版 / 现代拳腿`**：在经典 FC“左打/右打”与现代“J出拳/K踢腿”之间一键切换。
+- **`手感：标准 / FC硬核`**：切换是否启用 `U`/`I` 快捷键与原版极短落地蹲起搓招帧窗（与标题画面选项实时同步）。
+- **`CRT扫描线：开 / 关`**：开关复古显像管扫描线与暗角滤镜。
+- **`音效：开 / 关`**：一键静音或恢复 2A03 芯片 BGM 与 27 种复古音效。
+- **`全屏`**：全屏沉浸式游玩街机画面（按 `Esc` 退出）。
+- **`触控手柄`**：显示/隐藏屏幕虚拟十字键与招式按钮（适合平板/触屏设备）。
+- **`返回标题`**：随时退回主标题画面重新选择难度或手感。
+- **`选关(9关)`（1–9 关按钮）**：一键直达任意经典关卡试玩（含第 5 关疾驰卡车顶、第 7 关垂直电梯井、第 9 关最终神殿）。
+- **`暂停 (P)`**：暂停或恢复当前战斗。
+
+---
+
+## 9 大经典战役一览
+
+1. **MISSION 1 — INTO THE TURF（黑帮地盘）**：脚手架、爬梯、木箱油桶、Boss 布诺夫（击败触发消失留红面具彩蛋）
+2. **MISSION 2 — AT THE HELIPORT（直升机坪）**：高空断层天台、钢链武器、Boss 阿博雷
+3. **MISSION 3 — BATTLE IN THE CHOPPER（空中激战）**：登机过场动画、周期开启的高空吸风舱门
+4. **MISSION 4 — UNDERSEA BASE（海底基地）**：周期压下的天花板尖刺压板（可升龙顶敌人扎刺）
+5. **MISSION 5 — FOREST CONVOY TRUCK（疾驰卡车顶）**：黑夜追击过场、高速滚动公路车顶激战（踹下车 `ROAD KILL!`）
+6. **MISSION 6 — THE TRAP ROOM（齿轮陷阱室）**：传送带、起停锻铁大齿轮、横飞墙刺、Boss 陈
+7. **MISSION 7 — VERTICAL ELEVATOR SHAFT（摩天楼垂直电梯井）**：高速上升钢铁井道、钢缆与楼层屏（甩下井 `SHAFT DROP!`）
+8. **MISSION 8 — MANSION OF TERROR（恐怖古堡）**：顺向波浪消失浮空平台、双影 Boss Double Illusion
+9. **MISSION 9 — FINAL CONFRONTATION（最终神殿）**：神殿开闸过场、神秘战士二阶段觉醒 + 3 幕日落真结局与 `RANK S/A/B/C` 评级
+
+---
 
 ## 目录结构
 
 ```text
 dd2-ts/
-├── index.html             # 语义化入口页（纯离线，无外链 CDN）
-├── package.json           # Vite + TypeScript 脚本配置
+├── index.html             # 纯离线入口页（无外部 CDN）
+├── package.json           # Vite + TypeScript + Win11 .exe 构建脚本
 ├── tsconfig.json          # 严格模式 TypeScript 配置
-├── vite.config.ts         # 相对路径打包配置（兼容静态托管与桌面壳）
-├── public/assets/         # 18 张独立 PNG/JPG 像素素材（支持浏览器独立缓存）
-│   ├── bg_*.jpg           # 标题画与 5 套舞台背景
-│   └── spr_*.png          # 12 套角色/杂兵/Boss 精灵图集
+├── vite.config.ts         # 相对路径打包配置
+├── desktop/main.go        # Win11 原生 WebView2 桌面外壳（内嵌 dist/）
+├── scripts/build-exe.mjs  # 一键构建 TS + Vite + Win11 .exe 脚本
+├── release/               # 预编译 Win11 单文件 DoubleDragon2_FC_Win11.exe
+├── public/assets/         # 18 张独立 PNG/JPG 像素素材
 └── src/
-    ├── types.ts           # 全量 TypeScript 数据结构定义
+    ├── types.ts           # 全量类型定义
     ├── constants.ts       # 画布尺寸、走道边界与敌人属性表
-    ├── assets.ts          # 独立图片加载器 + 白闪受击剪影预烘焙
-    ├── font.ts            # 5x7 FC 像素位图字体渲染器
-    ├── audio.ts           # Web Audio 2A03 芯片音频合成器（128步多段编曲 + 27种音效）
-    ├── missions.ts        # 7 大经典关卡配置（含天花板尖刺、飞刺、消失浮台、过关大门）
-    ├── input.ts           # 键盘 + 触控 + 标准 Gamepad API 手柄输入
-    ├── state.ts           # 游戏状态、地形/机关判定、粒子/残影生成器
-    ├── combat.ts          # 角色动作机、必杀技、格挡防反、敌人夹击与炸药 AI
-    ├── renderer.ts        # 场景、机关、角色、HUD、剧情过场渲染器
-    ├── style.css          # 纯离线暗色街机 UI 与 CRT 扫描线样式
-    └── main.ts            # 60 FPS 固定步长主循环与界面事件绑定
+    ├── assets.ts          # 图片加载器 + 受击白闪剪影预烘焙
+    ├── font.ts            # 5x7 像素位图字体渲染器
+    ├── audio.ts           # Web Audio 2A03 合成器（8 首 128 步曲目 + 27 种音效）
+    ├── missions.ts        # 9 大经典关卡配置
+    ├── input.ts           # 键盘 + 触控 + Gamepad API 输入系统
+    ├── state.ts           # 状态管理、地形机关判定与特效生成
+    ├── combat.ts          # 角色招式机、抱箱投掷、缴械反抢与敌人 AI
+    ├── renderer.ts        # 场景、卡车、电梯井、过场、真结局与 HUD 渲染
+    ├── style.css          # 纯离线暗色街机 UI 样式
+    └── main.ts            # 60 FPS 主循环与按钮事件绑定
 ```
 
-## Windows 11 本地开发与运行
-
-前提：本机已安装 [Node.js 20+](https://nodejs.org/)。
+## Windows 11 本地开发与重新打包 `.exe`
 
 ```powershell
-# 1. 进入项目目录
-cd G:\dd2-ts
+# 1. 拉取仓库并进入目录
+cd G:\
+git clone https://github.com/youngerboye/double-dragon-2-fc.git
+cd double-dragon-2-fc
 
-# 2. 安装依赖（仅 vite 和 typescript）
+# 2. 直接运行预编译好的 Win11 原生 .exe
+.\release\DoubleDragon2_FC_Win11.exe
+
+# 3. 本地热更新开发（需 Node.js 20+）
 npm install
-
-# 3. 启动热更新开发服务器（自动打开浏览器 http://localhost:5173）
 npm run dev
 
-# 4. 类型检查 + 生产构建（输出到 dist/）
-npm run build
-
-# 5. 本地预览生产构建结果
-npm run preview
-```
-
-## 打包成 Win11 原生单文件 `.exe`
-
-本项目已内置零外部 DLL 依赖的 **Win11 原生 WebView2 桌面外壳**（`desktop/main.go`，已预编译产物在 `release/DoubleDragon2_FC_Win11.exe`，约 6.8 MB，直接双击即可运行，无浏览器地址栏和黑框终端，高分自动持久化保存在 `%AppData%\DoubleDragon2FC`）。
-
-如果修改了 `src/` 代码需要重新生成 `.exe`（本机安装 [Go 1.22+](https://go.dev/) 即可）：
-
-```powershell
+# 4. 修改源码后一键重新编译 Win11 .exe（需 Go 1.22+）
 npm run build:exe
 ```
-
-也可以按需改用 Tauri v2（`npm install -D @tauri-apps/cli && npx tauri init && npx tauri build`）打包。
