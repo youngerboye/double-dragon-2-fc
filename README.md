@@ -49,25 +49,14 @@ npm run build
 npm run preview
 ```
 
-## 打包成 Win11 原生 `.exe`（可选 · Tauri v2）
+## 打包成 Win11 原生单文件 `.exe`
 
-如果希望免浏览器、双击 `.exe` 直接在 Windows 11 桌面运行：
+本项目已内置零外部 DLL 依赖的 **Win11 原生 WebView2 桌面外壳**（`desktop/main.go`，已预编译产物在 `release/DoubleDragon2_FC_Win11.exe`，约 6.8 MB，直接双击即可运行，无浏览器地址栏和黑框终端，高分自动持久化保存在 `%AppData%\DoubleDragon2FC`）。
 
-1. 安装 [Rust 工具链](https://rustup.rs/) 与 Visual Studio C++ Build Tools（Win11 自带 WebView2）。
-2. 在项目根目录执行：
+如果修改了 `src/` 代码需要重新生成 `.exe`（本机安装 [Go 1.22+](https://go.dev/) 即可）：
 
 ```powershell
-npm install -D @tauri-apps/cli
-npx tauri init
-# 向导中填写：
-#   frontendDist: ../dist
-#   devUrl: http://localhost:5173
-#   beforeDevCommand: npm run dev
-#   beforeBuildCommand: npm run build
-
-# 开发调试桌面窗口
-npx tauri dev
-
-# 编译 Win11 原生 .exe 与安装包（输出到 src-tauri/target/release/）
-npx tauri build
+npm run build:exe
 ```
+
+也可以按需改用 Tauri v2（`npm install -D @tauri-apps/cli && npx tauri init && npx tauri build`）打包。
