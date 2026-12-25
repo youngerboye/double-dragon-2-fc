@@ -1,0 +1,17 @@
+{
+  "name": "double-dragon-2-fc",
+  "version": "4.0.0",
+  "private": true,
+  "type": "module",
+  "description": "FC/NES Double Dragon II: The Revenge - Modern TypeScript + Vite Remake (7 Missions)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --port 4173",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0"
+  }
+}
