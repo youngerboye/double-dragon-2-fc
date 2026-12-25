@@ -1102,10 +1102,19 @@ function drawIntermissionCutscene(ctx: CanvasRenderingContext2D): void {
     const flash = state.frame % 38 < 3;
     ctx.fillStyle = flash ? 'rgba(255,255,255,0.45)' : 'rgba(10,8,28,0.42)';
     ctx.fillRect(fx, fy, fw, fh);
-    // Glowing sanctum portal
-    const openW = Math.min(64, Math.floor(elapsed * 0.7));
-    ctx.fillStyle = '#38bdf8';
-    ctx.fillRect(W / 2 - openW / 2, fy + 20, openW, fh - 20);
+    // Mystical arched stone doorway + glowing energy portal
+    const openW = Math.min(68, Math.floor(elapsed * 0.72));
+    const px = Math.floor(W / 2 - openW / 2);
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(px - 5, fy + 16, openW + 10, fh - 16);
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(px - 3, fy + 18, openW + 6, fh - 18);
+    const pGrad = ctx.createLinearGradient(0, fy + 20, 0, fy + fh);
+    pGrad.addColorStop(0, '#0284c7');
+    pGrad.addColorStop(0.5, '#38bdf8');
+    pGrad.addColorStop(1, '#e0f2fe');
+    ctx.fillStyle = pGrad;
+    ctx.fillRect(px, fy + 20, openW, fh - 20);
     const sh = IMAGES.sprites.shadow;
     if (sh && sh.img && elapsed > 35) {
       ctx.drawImage(sh.img, 0, 0, sh.fw, sh.fh, Math.floor(W / 2 - sh.fw / 2), fy + 44, sh.fw, sh.fh);

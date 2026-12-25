@@ -149,12 +149,18 @@ function updateTitle(): void {
   }
   if (keysJust.has('ArrowLeft') || keysJust.has('KeyA') || touchJust.has('left')) {
     if (state.titleCursor === 0) state.difficulty = (state.difficulty + 2) % 3;
-    if (state.titleCursor === 1) state.inputTiming = state.inputTiming === 'standard' ? 'hardcore' : 'standard';
+    if (state.titleCursor === 1) {
+      state.inputTiming = state.inputTiming === 'standard' ? 'hardcore' : 'standard';
+      syncTimingUi();
+    }
     audio.sfx('select');
   }
   if (keysJust.has('ArrowRight') || keysJust.has('KeyD') || touchJust.has('right')) {
     if (state.titleCursor === 0) state.difficulty = (state.difficulty + 1) % 3;
-    if (state.titleCursor === 1) state.inputTiming = state.inputTiming === 'standard' ? 'hardcore' : 'standard';
+    if (state.titleCursor === 1) {
+      state.inputTiming = state.inputTiming === 'standard' ? 'hardcore' : 'standard';
+      syncTimingUi();
+    }
     audio.sfx('select');
   }
   const gp = pollGamepad();
@@ -508,6 +514,7 @@ canvas.addEventListener('pointerdown', (ev) => {
     } else if (ny > 182 && ny <= 198) {
       state.titleCursor = 1;
       state.inputTiming = state.inputTiming === 'standard' ? 'hardcore' : 'standard';
+      syncTimingUi();
       audio.sfx('select');
       audio.playBgm('title');
     } else {
@@ -538,10 +545,14 @@ btnControlMode?.addEventListener('click', () => {
 });
 
 const btnTimingMode = document.getElementById('btnTimingMode');
+function syncTimingUi(): void {
+  if (btnTimingMode) {
+    btnTimingMode.textContent = state.inputTiming === 'standard' ? '手感：标准' : '手感：FC硬核';
+  }
+}
 btnTimingMode?.addEventListener('click', () => {
   state.inputTiming = state.inputTiming === 'standard' ? 'hardcore' : 'standard';
-  btnTimingMode.textContent =
-    state.inputTiming === 'standard' ? '手感：标准' : '手感：FC硬核';
+  syncTimingUi();
 });
 
 const btnCrt = document.getElementById('btnCrt');
