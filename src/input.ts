@@ -1,4 +1,5 @@
 import { audio } from './audio';
+import { state } from './state';
 import type { GamepadSnapshot, InputSnapshot } from './types';
 
 export const keysDown = new Set<string>();
@@ -17,7 +18,7 @@ export const touchDown: InputSnapshot = {
 };
 export const touchJust = new Set<string>();
 
-const gpPrevBtns: Array<Record<number, boolean>> = [{}, {}];
+const gpPrevBtns: Record<number, boolean> = {};
 
 export function initInputListeners(): void {
   window.addEventListener('keydown', (e) => {
@@ -60,8 +61,8 @@ export function initInputListeners(): void {
   });
 }
 
-// Hardware Gamepad API polling (Xbox / PlayStation / 8BitDo / USB FC controllers)
-export function pollGamepad(pIdx: number): GamepadSnapshot {
+// Solo Hardware Gamepad API polling (Xbox / PlayStation / 8BitDo / USB FC controllers)
+export function pollGamepad(): GamepadSnapshot {
   const out: GamepadSnapshot = {
     up: false,
     down: false,
@@ -76,17 +77,22 @@ export function pollGamepad(pIdx: number): GamepadSnapshot {
   };
   if (!navigator.getGamepads) return out;
   const pads = navigator.getGamepads();
-  const gp = pads && pads[pIdx];
-  if (!gp || !gp.connected) return out;
+  let gp: Gamepad | null = null;
+  for (let i = 0; i < pads.length; i++) {
+    if (pads[i] && pads[i]!.connected) {
+      gp = pads[i];
+      break;
+    }
+  }
+  if (!gp) return out;
 
   const ax = gp.axes[0] || 0;
   const ay = gp.axes[1] || 0;
   const b = (i: number) => !!(gp.buttons[i] && gp.buttons[i].pressed);
-  const prev = gpPrevBtns[pIdx] || (gpPrevBtns[pIdx] = {});
   const just = (i: number) => {
     const cur = b(i);
-    const was = !!prev[i];
-    prev[i] = cur;
+    const was = !!gpPrevBtns[i];
+    gpPrevBtns[i] = cur;
     return cur && !was;
   };
 
@@ -103,32 +109,20 @@ export function pollGamepad(pIdx: number): GamepadSnapshot {
   return out;
 }
 
-export function readInput(pIdx: number): InputSnapshot {
-  const gp = pollGamepad(pIdx);
+export function readInput(): InputSnapshot {
+  const gp = pollGamepad();
   if (gp.start) keysJust.add('Enter');
-  if (pIdx === 0) {
-    return {
-      up:    keysDown.has('KeyW') || touchDown.up || gp.up,
-      down:  keysDown.has('KeyS') || touchDown.down || gp.down,
-      left:  keysDown.has('KeyA') || touchDown.left || gp.left,
-      right: keysDown.has('KeyD') || touchDown.right || gp.right,
-      atkL:  keysJust.has('KeyJ') || touchJust.has('atkL') || gp.atkL,
-      atkR:  keysJust.has('KeyK') || touchJust.has('atkR') || gp.atkR,
-      jump:  keysJust.has('KeyL') || keysJust.has('Space') || touchJust.has('jump') || gp.jump,
-      upper: keysJust.has('KeyU') || touchJust.has('upper') || gp.upper,
-      knee:  keysJust.has('KeyI') || touchJust.has('knee') || gp.knee
-    };
-  }
+  const allowShortcuts = state.inputTiming === 'standard';
   return {
-    up:    keysDown.has('ArrowUp') || gp.up,
-    down:  keysDown.has('ArrowDown') || gp.down,
-    left:  keysDown.has('ArrowLeft') || gp.left,
-    right: keysDown.has('ArrowRight') || gp.right,
-    atkL:  keysJust.has('Comma') || keysJust.has('Numpad1') || gp.atkL,
-    atkR:  keysJust.has('Period') || keysJust.has('Numpad2') || gp.atkR,
-    jump:  keysJust.has('Slash') || keysJust.has('Numpad3') || gp.jump,
-    upper: keysJust.has('Numpad4') || keysJust.has('Semicolon') || gp.upper,
-    knee:  keysJust.has('Numpad5') || keysJust.has('Quote') || gp.knee
+    up:    keysDown.has('KeyW') || keysDown.has('ArrowUp') || touchDown.up || gp.up,
+    down:  keysDown.has('KeyS') || keysDown.has('ArrowDown') || touchDown.down || gp.down,
+    left:  keysDown.has('KeyA') || keysDown.has('ArrowLeft') || touchDown.left || gp.left,
+    right: keysDown.has('KeyD') || keysDown.has('ArrowRight') || touchDown.right || gp.right,
+    atkL:  keysJust.has('KeyJ') || keysJust.has('KeyZ') || touchJust.has('atkL') || gp.atkL,
+    atkR:  keysJust.has('KeyK') || keysJust.has('KeyX') || touchJust.has('atkR') || gp.atkR,
+    jump:  keysJust.has('KeyL') || keysJust.has('Space') || keysJust.has('KeyC') || touchJust.has('jump') || gp.jump,
+    upper: allowShortcuts && (keysJust.has('KeyU') || touchJust.has('upper') || gp.upper),
+    knee:  allowShortcuts && (keysJust.has('KeyI') || touchJust.has('knee') || gp.knee)
   };
 }
 

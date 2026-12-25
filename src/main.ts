@@ -25,22 +25,35 @@ ctx.imageSmoothingEnabled = false;
 
 export function startNewGame(startMission = 0, showPrologue = true): void {
   state.credits = 3;
-  state.players = [createPlayer(0)];
-  if (state.gameMode >= 1) state.players.push(createPlayer(1));
+  state.creditsUsed = 0;
+  state.maxCombo = 0;
+  state.koCount = 0;
+  state.players = [createPlayer()];
   audio.sfx('start');
   if (startMission === 0 && showPrologue) {
     state.missionIdx = 0;
     state.screen = 'prologue';
-    state.prologueTimer = 250;
+    state.prologueTimer = 260;
     audio.playBgm('title');
   } else {
-    beginMission(startMission);
+    beginMission(startMission, false);
   }
 }
 
-export function beginMission(idx: number): void {
+export function beginMission(idx: number, allowCutscene = true): void {
   const m = MISSIONS[idx];
   state.missionIdx = idx;
+
+  // Trigger dramatic intermission cutscene before iconic stages!
+  if (allowCutscene && m.cutsceneBefore) {
+    state.cutsceneId = m.cutsceneBefore;
+    state.cutsceneTimer = 210;
+    state.screen = 'cutscene';
+    audio.playBgm(m.cutsceneBefore === 'sanctumGate' ? 'stage3' : 'title');
+    return;
+  }
+
+  state.cutsceneId = null;
   state.encounterIdx = 0;
   state.cameraX = 0;
   state.cameraLockX = null;
@@ -54,6 +67,7 @@ export function beginMission(idx: number): void {
   state.afterimages = [];
   state.projectiles = [];
   state.dynamites = [];
+  state.thrownCrates = [];
   state.particles = [];
   state.smears = [];
   state.floatingTexts = [];
@@ -65,33 +79,38 @@ export function beginMission(idx: number): void {
   state.bossBanner = { text: '', sub: '', timer: 0 };
   state.comboCount = 0;
   state.comboTimer = 0;
+  state.lastTargetEnemyId = null;
+  state.lastTargetTimer = 0;
 
   state.crates = (m.crates || []).map((c) => ({
     x: c.x,
     z: c.z,
     y: c.elev || 0,
     hp: 2,
+    kind: c.kind || 'wood',
     drop: c.drop,
     hitFlash: 0
   }));
 
-  state.players.forEach((p, i) => {
-    if (p.lives <= 0) p.lives = 1;
-    p.hp = p.maxHp;
-    p.x = 64 + i * 32;
-    p.z = 158 + i * 14;
-    p.y = 0;
-    p.jumpStartY = 0;
-    p.vx = 0;
-    p.vy = 0;
-    p.facing = 1;
-    p.state = 'idle';
-    p.weapon = null;
-    p.grabTarget = null;
-    p.ladderRef = null;
-    p.hitFlash = 0;
-    p.invulnTimer = 50;
-  });
+  const p1 = state.players[0];
+  if (p1) {
+    if (p1.lives <= 0) p1.lives = 1;
+    p1.hp = p1.maxHp;
+    p1.x = m.stageSpecial === 'truck' || m.stageSpecial === 'elevator' ? 148 : 68;
+    p1.z = 162;
+    p1.y = 0;
+    p1.jumpStartY = 0;
+    p1.vx = 0;
+    p1.vy = 0;
+    p1.facing = 1;
+    p1.state = 'idle';
+    p1.weapon = null;
+    p1.carrying = null;
+    p1.grabTarget = null;
+    p1.ladderRef = null;
+    p1.hitFlash = 0;
+    p1.invulnTimer = 50;
+  }
 
   state.screen = 'intro';
   state.introTimer = 130;
@@ -100,6 +119,7 @@ export function beginMission(idx: number): void {
 }
 
 function triggerEncounter(enc: EncounterDef): void {
+  const m = MISSIONS[state.missionIdx];
   state.cameraLockX = enc.lockX;
   state.goArrowTimer = 0;
   enc.enemies.forEach((def, idx) => {
@@ -114,7 +134,7 @@ function triggerEncounter(enc: EncounterDef): void {
       timer: 75
     };
     audio.sfx('bossWarn');
-    audio.playBgm('boss');
+    audio.playBgm(m.bossBgm || 'boss');
   }
 }
 
@@ -128,16 +148,16 @@ function updateTitle(): void {
     audio.sfx('select');
   }
   if (keysJust.has('ArrowLeft') || keysJust.has('KeyA') || touchJust.has('left')) {
-    if (state.titleCursor === 0) state.gameMode = (state.gameMode + 2) % 3;
-    if (state.titleCursor === 1) state.difficulty = (state.difficulty + 2) % 3;
+    if (state.titleCursor === 0) state.difficulty = (state.difficulty + 2) % 3;
+    if (state.titleCursor === 1) state.inputTiming = state.inputTiming === 'standard' ? 'hardcore' : 'standard';
     audio.sfx('select');
   }
   if (keysJust.has('ArrowRight') || keysJust.has('KeyD') || touchJust.has('right')) {
-    if (state.titleCursor === 0) state.gameMode = (state.gameMode + 1) % 3;
-    if (state.titleCursor === 1) state.difficulty = (state.difficulty + 1) % 3;
+    if (state.titleCursor === 0) state.difficulty = (state.difficulty + 1) % 3;
+    if (state.titleCursor === 1) state.inputTiming = state.inputTiming === 'standard' ? 'hardcore' : 'standard';
     audio.sfx('select');
   }
-  const gp = pollGamepad(0);
+  const gp = pollGamepad();
   if (
     keysJust.has('Enter') ||
     keysJust.has('Space') ||
@@ -160,8 +180,10 @@ function updateGame(): void {
   }
 
   if (state.screen === 'prologue') {
+    const prevElapsed = 260 - state.prologueTimer;
     state.prologueTimer--;
-    const gp = pollGamepad(0);
+    if (prevElapsed === 22) audio.sfx('gunshot');
+    const gp = pollGamepad();
     if (
       state.prologueTimer <= 0 ||
       keysJust.has('Enter') ||
@@ -172,7 +194,25 @@ function updateGame(): void {
       gp.start ||
       gp.jump
     ) {
-      beginMission(0);
+      beginMission(0, false);
+    }
+    return;
+  }
+
+  if (state.screen === 'cutscene') {
+    state.cutsceneTimer--;
+    const gp = pollGamepad();
+    if (
+      state.cutsceneTimer <= 0 ||
+      keysJust.has('Enter') ||
+      keysJust.has('Space') ||
+      keysJust.has('KeyJ') ||
+      keysJust.has('KeyK') ||
+      touchJust.has('atkR') ||
+      gp.start ||
+      gp.jump
+    ) {
+      beginMission(state.missionIdx, false);
     }
     return;
   }
@@ -197,9 +237,10 @@ function updateGame(): void {
   if (state.screen === 'stageClear') {
     state.clearTimer--;
     if (state.clearTimer <= 0 || keysJust.has('Enter')) {
-      if (state.missionIdx + 1 < MISSIONS.length) beginMission(state.missionIdx + 1);
+      if (state.missionIdx + 1 < MISSIONS.length) beginMission(state.missionIdx + 1, true);
       else {
         state.screen = 'victory';
+        state.victoryTimer = 0;
         audio.playBgm('ending');
       }
     }
@@ -210,6 +251,7 @@ function updateGame(): void {
     if (keysJust.has('Enter') || keysJust.has('Space')) {
       if (state.credits > 0) {
         state.credits--;
+        state.creditsUsed++;
         state.players.forEach((p) => {
           p.lives = 3;
           p.hp = p.maxHp;
@@ -228,7 +270,8 @@ function updateGame(): void {
   }
 
   if (state.screen === 'victory') {
-    if (keysJust.has('Enter') || keysJust.has('Space')) {
+    state.victoryTimer++;
+    if (state.victoryTimer > 60 && (keysJust.has('Enter') || keysJust.has('Space'))) {
       state.screen = 'title';
       audio.playBgm('title');
     }
@@ -320,7 +363,7 @@ function updateGame(): void {
     }
   }
 
-  // Mission 5 Flying Wall Spikes
+  // Mission 6 Flying Wall Spikes
   if (m.flyingSpikes) {
     state.flyingSpikeTimer--;
     if (state.flyingSpikeTimer <= 0) {
@@ -413,9 +456,6 @@ function updateGame(): void {
   if (state.goArrowTimer > 0) state.goArrowTimer--;
 }
 
-// =========================================================================
-// FIXED 60FPS LOOP & DOM UI EVENT WIRING
-// =========================================================================
 let lastT = 0;
 let accum = 0;
 const STEP = 1000 / 60;
@@ -441,14 +481,14 @@ canvas.addEventListener('pointerdown', (ev) => {
   if (state.screen === 'title') {
     const rect = canvas.getBoundingClientRect();
     const ny = ((ev.clientY - rect.top) / rect.height) * H;
-    if (ny >= 168 && ny <= 183) {
+    if (ny >= 167 && ny <= 182) {
       state.titleCursor = 0;
-      state.gameMode = (state.gameMode + 1) % 3;
+      state.difficulty = (state.difficulty + 1) % 3;
       audio.sfx('select');
       audio.playBgm('title');
-    } else if (ny > 183 && ny <= 198) {
+    } else if (ny > 182 && ny <= 198) {
       state.titleCursor = 1;
-      state.difficulty = (state.difficulty + 1) % 3;
+      state.inputTiming = state.inputTiming === 'standard' ? 'hardcore' : 'standard';
       audio.sfx('select');
       audio.playBgm('title');
     } else {
@@ -456,6 +496,7 @@ canvas.addEventListener('pointerdown', (ev) => {
     }
   } else if (
     state.screen === 'prologue' ||
+    state.screen === 'cutscene' ||
     state.screen === 'gameover' ||
     state.screen === 'victory' ||
     state.screen === 'intro'
@@ -475,6 +516,13 @@ btnControlMode?.addEventListener('click', () => {
         ? '左打 / 右打（顺向出拳·反向踢腿）'
         : '拳连击 / 踢腿（J出拳·K踢腿）';
   }
+});
+
+const btnTimingMode = document.getElementById('btnTimingMode');
+btnTimingMode?.addEventListener('click', () => {
+  state.inputTiming = state.inputTiming === 'standard' ? 'hardcore' : 'standard';
+  btnTimingMode.textContent =
+    state.inputTiming === 'standard' ? '手感：标准' : '手感：FC硬核';
 });
 
 const btnCrt = document.getElementById('btnCrt');
@@ -497,11 +545,8 @@ const btnFullscreen = document.getElementById('btnFullscreen');
 const arcadeFrame = document.getElementById('arcadeFrame');
 btnFullscreen?.addEventListener('click', () => {
   if (!arcadeFrame) return;
-  if (!document.fullscreenElement) {
-    arcadeFrame.requestFullscreen?.();
-  } else {
-    document.exitFullscreen?.();
-  }
+  if (!document.fullscreenElement) arcadeFrame.requestFullscreen?.();
+  else document.exitFullscreen?.();
 });
 
 const virtualGamepad = document.getElementById('virtualGamepad');
@@ -525,11 +570,10 @@ document.querySelectorAll<HTMLButtonElement>('.stage-btn').forEach((btn) => {
     audio.init();
     const idx = parseInt(btn.dataset.stage || '0', 10);
     if (state.players.length === 0) startNewGame(idx, false);
-    else beginMission(idx);
+    else beginMission(idx, false);
   });
 });
 
-// Debug/testing hook
 (window as unknown as { __DD2__: unknown }).__DD2__ = { state, startNewGame, beginMission };
 
 loadAllAssets(() => {

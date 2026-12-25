@@ -23,9 +23,9 @@ try {
 
 export const state: GameState = {
   screen: 'loading',
-  gameMode: 0,
   difficulty: 1,
   controlMode: 'classic',
+  inputTiming: 'standard',
   titleCursor: 0,
   missionIdx: 0,
   encounterIdx: 0,
@@ -34,9 +34,15 @@ export const state: GameState = {
   goArrowTimer: 0,
   exitDoorOpen: false,
   prologueTimer: 0,
+  cutsceneId: null,
+  cutsceneTimer: 0,
+  victoryTimer: 0,
   flyingSpikeTimer: 95,
   credits: 3,
+  creditsUsed: 0,
   hiScore: savedHi,
+  maxCombo: 0,
+  koCount: 0,
   stageTimer: 99,
   stageTimerTick: 0,
   frame: 0,
@@ -52,9 +58,12 @@ export const state: GameState = {
   bossBanner: { text: '', sub: '', timer: 0 },
   comboCount: 0,
   comboTimer: 0,
+  lastTargetEnemyId: null,
+  lastTargetTimer: 0,
   players: [],
   enemies: [],
   crates: [],
+  thrownCrates: [],
   items: [],
   props: [],
   afterimages: [],
@@ -135,13 +144,13 @@ export function getGroundInfo(x: number, yCurrent: number): GroundInfo {
   return { floorY: 0, pit: null, gear: null, conveyor: conv };
 }
 
-export function createPlayer(idx: number): Player {
+export function createPlayer(): Player {
   return {
-    idx,
-    sheet: idx === 0 ? 'billy' : 'jimmy',
-    name: idx === 0 ? 'BILLY' : 'JIMMY',
-    x: 68 + idx * 34,
-    z: 158 + idx * 14,
+    idx: 0,
+    sheet: 'billy',
+    name: 'BILLY',
+    x: 96,
+    z: 162,
     y: 0,
     jumpStartY: 0,
     vx: 0,
@@ -164,6 +173,7 @@ export function createPlayer(idx: number): Player {
     grabTarget: null,
     grabHits: 0,
     weapon: null,
+    carrying: null,
     ladderRef: null,
     animTick: 0
   };
@@ -229,7 +239,8 @@ export function resolveSpriteFrame(
         ent.attackType === 'punch2' ||
         ent.attackType === 'punch3' ||
         ent.attackType === 'punch' ||
-        ent.attackType === 'weapon'
+        ent.attackType === 'weapon' ||
+        ent.attackType === 'throwCrate'
       ) {
         return { idx: 5, rot: 0 };
       }
@@ -248,7 +259,6 @@ export function resolveSpriteFrame(
     return { idx: 0, rot: 0 };
   }
 
-  // enemy8: 0=idle,1=w1,2=w2,3=atk1(punch/orb),4=atk2(kick/charge/jk),5=stun/crouch/spin,6=hurt,7=ko_flat
   if (ent.state === 'knockdown') return { idx: ent.y > 6 ? 6 : 7, rot: ent.y > 6 ? -0.45 : 0 };
   if (ent.state === 'hurt') return { idx: 6, rot: 0 };
   if (ent.state === 'stun' || ent.state === 'grabbed') return { idx: 5, rot: 0 };

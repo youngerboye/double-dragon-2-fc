@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23dc2626'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-weight='bold' font-size='14' fill='%23fef08a'%3EDD2%3C/text%3E%3C/svg%3E" />
-  <title>双截龙 II：复仇 — FC 7关像素重制版 (TypeScript + Vite)</title>
+  <title>双截龙 II：复仇 — FC 9关单人终极版 v5</title>
 </head>
 <body>
   <div class="app-shell">
@@ -12,10 +12,11 @@
     <header class="top-bar">
       <div class="brand">
         <span class="badge-fc">FC / NES</span>
-        <h1>双截龙 II：复仇 <span class="edition">7关完整模块化版 v4 (TS+Vite)</span></h1>
+        <h1>双截龙 II：复仇 <span class="edition">9关单人终极版 v5.0</span></h1>
       </div>
       <div class="toolbar">
         <button id="btnControlMode" type="button" class="btn">键位：FC原版</button>
+        <button id="btnTimingMode" type="button" class="btn">手感：标准</button>
         <button id="btnCrt" type="button" class="btn">CRT扫描线：开</button>
         <button id="btnAudio" type="button" class="btn">音效：开</button>
         <button id="btnFullscreen" type="button" class="btn">全屏</button>
@@ -32,17 +33,19 @@
           <div id="crtOverlay" class="crt-overlay active"></div>
         </div>
 
-        <!-- Stage Quick-Select & Pause -->
+        <!-- 9-Mission Quick-Select & Pause -->
         <div class="stage-bar">
           <div class="stage-buttons">
-            <span class="stage-label">快速选关(7关)：</span>
+            <span class="stage-label">选关(9关)：</span>
             <button data-stage="0" class="stage-btn">1.黑帮地盘</button>
             <button data-stage="1" class="stage-btn">2.直升机坪</button>
             <button data-stage="2" class="stage-btn">3.空中激战</button>
             <button data-stage="3" class="stage-btn">4.海底基地</button>
-            <button data-stage="4" class="stage-btn">5.齿轮陷阱</button>
-            <button data-stage="5" class="stage-btn">6.恐怖古堡</button>
-            <button data-stage="6" class="stage-btn">7.幻影神殿</button>
+            <button data-stage="4" class="stage-btn">5.疾驰卡车</button>
+            <button data-stage="5" class="stage-btn">6.齿轮陷阱</button>
+            <button data-stage="6" class="stage-btn">7.垂直电梯</button>
+            <button data-stage="7" class="stage-btn">8.恐怖古堡</button>
+            <button data-stage="8" class="stage-btn">9.最终神殿</button>
           </div>
           <button id="btnPause" type="button" class="btn">暂停 (P)</button>
         </div>
@@ -75,31 +78,33 @@
         </div>
       </section>
 
-      <!-- Controls & Moveset Sidebar -->
+      <!-- Solo Controls & Classic Secrets Sidebar -->
       <aside class="sidebar">
         <div class="panel">
-          <h2>1P 键位（支持 USB/蓝牙手柄直连）</h2>
-          <div class="key-row"><span>移动 / 爬梯</span><strong><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></strong></div>
-          <div class="key-row"><span id="labelAtk">左打 / 右打（顺向出拳·反向踢腿）</span><strong><kbd>J</kbd> / <kbd>K</kbd></strong></div>
-          <div class="key-row"><span>跳跃 / 空中旋风腿</span><strong><kbd>L</kbd> 或 <kbd>Space</kbd></strong></div>
-          <div class="key-row"><span>快捷键：升龙拳 / 飞膝撞</span><strong><kbd>U</kbd> / <kbd>I</kbd></strong></div>
-          <div class="key-row"><span>开始 / 确认 / 暂停</span><strong><kbd>Enter</kbd> / <kbd>P</kbd></strong></div>
+          <h2>单人操作（支持 WASD / 方向键 / 手柄）</h2>
+          <div class="key-row"><span>移动 / 爬梯</span><strong><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 或 <kbd>↑↓←→</kbd></strong></div>
+          <div class="key-row"><span id="labelAtk">左打 / 右打（顺向出拳·反向踢腿）</span><strong><kbd>J</kbd>/<kbd>K</kbd> 或 <kbd>Z</kbd>/<kbd>X</kbd></strong></div>
+          <div class="key-row"><span>跳跃 / 空中旋风腿</span><strong><kbd>L</kbd> / <kbd>Space</kbd> / <kbd>C</kbd></strong></div>
+          <div class="key-row"><span>快捷键：升龙拳 / 飞膝撞</span><strong><kbd>U</kbd> / <kbd>I</kbd>（硬核禁用）</strong></div>
+          <div class="key-row"><span>开始 / 过场跳过 / 暂停</span><strong><kbd>Enter</kbd> / <kbd>P</kbd></strong></div>
         </div>
 
         <div class="panel">
-          <h2>2P 同屏双打（A合作 / B互殴）</h2>
-          <div class="key-row"><span>移动</span><strong><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></strong></div>
-          <div class="key-row"><span>左打 / 右打 / 跳</span><strong><kbd>,</kbd><kbd>.</kbd><kbd>/</kbd> 或小键盘 <kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></strong></div>
-          <div class="key-row"><span>升龙拳 / 飞膝撞</span><strong><kbd>;</kbd><kbd>'</kbd> 或小键盘 <kbd>4</kbd><kbd>5</kbd></strong></div>
-        </div>
-
-        <div class="panel">
-          <h2>FC 原版三大必杀与机关技巧</h2>
+          <h2>v5 原版核心交互机制</h2>
           <ul class="move-list">
-            <li><b>龙尾岚风脚（旋风腿）</b>：跳跃至最高点按攻击键，360° 击飞周围敌人。</li>
-            <li><b>爆魔龙神脚（飞膝撞）</b>：落地蹲起闪光瞬间按顺向攻击（或直接按 <kbd>I</kbd>）。</li>
-            <li><b>天杀龙神拳（升龙拳）</b>：蹲起瞬间按跳+攻（或按 <kbd>U</kbd>），第 4 关可把敌人顶上<b>天花板尖刺</b>秒杀！</li>
-            <li><b>破防与投技</b>：高难度精英敌会格挡轻拳（<code>BLOCKED!</code>），用反身踢/必杀破防；打晕敌人后靠近自动揪住，连膝或反身过肩摔！</li>
+            <li><b>抱箱/举油桶砸人</b>：空手贴近木箱或油桶按攻击键双手举起，再按攻击向前砸翻一整排敌人（油桶可弹跳滚压）！</li>
+            <li><b>重击缴械反抢</b>：用必杀技或重击打飞持武器敌人会震飞武器（<code>DISARMED!</code>），可拾取<b>铁铲/钢链/飞刀/鞭子</b>反击！</li>
+            <li><b>FC 硬核微操</b>：切换为 <code>FC HARDCORE</code> 后禁用快捷键，仅凭落地极短蹲起瞬间搓出飞膝/升龙，成功额外奖励 <code>+250</code> 分！</li>
+          </ul>
+        </div>
+
+        <div class="panel">
+          <h2>9 关必杀与名场面速查</h2>
+          <ul class="move-list">
+            <li><b>旋风腿</b>：跳到最高点按攻击键，360° 清场。</li>
+            <li><b>第 4 关天花板尖刺</b>：升龙拳把敌人顶上尖刺直接重创！</li>
+            <li><b>第 5 关疾驰卡车 / 第 7 关电梯井</b>：把敌人踹下车顶或深井触发 <code>ROAD KILL!</code> / <code>SHAFT DROP!</code>。</li>
+            <li><b>第 8 关古堡 / 第 9 关神殿</b>：抓紧消失浮台节奏，通关解锁 3 幕真结局与 S~C 评级！</li>
           </ul>
         </div>
       </aside>

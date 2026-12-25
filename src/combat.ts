@@ -15,7 +15,45 @@ import {
   spawnSmear,
   state
 } from './state';
-import type { Enemy, LiveDynamite, Player, WorldCrate } from './types';
+import type { CrateKind, Enemy, ItemType, LiveDynamite, Player, WorldCrate } from './types';
+
+function spawnCrateDrop(x: number, y: number, z: number, drop: ItemType): void {
+  state.items.push({
+    type: drop,
+    uses: drop === 'meat' ? 1 : drop === 'dynamite' ? 1 : 6,
+    x,
+    y: y + 8,
+    z,
+    vx: (Math.random() - 0.5) * 1.4,
+    vy: 3.0
+  });
+}
+
+function shatterCrateFX(x: number, y: number, z: number, kind: CrateKind, drop?: ItemType): void {
+  audio.sfx('crate');
+  for (let i = 0; i < 12; i++) {
+    const col =
+      kind === 'barrel'
+        ? i % 2
+          ? '#ef4444'
+          : '#94a3b8'
+        : i % 2
+          ? '#c2854a'
+          : '#784820';
+    spawnParticle(
+      x,
+      y + 12,
+      z,
+      'dot',
+      col,
+      (Math.random() - 0.5) * 4.4,
+      1.6 + Math.random() * 2.6,
+      22,
+      3
+    );
+  }
+  if (drop) spawnCrateDrop(x, y, z, drop);
+}
 
 export function hitCrate(c: WorldCrate, attacker: Player | null): void {
   c.hp--;
@@ -23,80 +61,87 @@ export function hitCrate(c: WorldCrate, attacker: Player | null): void {
   spawnHitSpark(c.x, c.y + 14, c.z, c.hp <= 0);
   audio.sfx('crate');
   if (c.hp <= 0) {
-    for (let i = 0; i < 10; i++) {
-      spawnParticle(c.x, c.y + 12, c.z, 'dot', i % 2 ? '#c2854a' : '#784820',
-        (Math.random() - 0.5) * 4, 1.5 + Math.random() * 2.5, 22, 3);
-    }
-    if (c.drop) {
-      state.items.push({
-        type: c.drop,
-        x: c.x, z: c.z, y: c.y + 10,
-        vx: (Math.random() - 0.5) * 1.2,
-        vy: 2.6,
-        uses: c.drop === 'knife' ? 2 : (c.drop === 'dynamite' ? 1 : 5)
-      });
-    }
+    shatterCrateFX(c.x, c.y, c.z, c.kind, c.drop);
     if (attacker) addScore(attacker, 100);
   }
 }
 
-export function damageEnemy(enemy: Enemy, attacker: Player | null, dmg: number, kbX: number, kbY: number, forceKD: boolean, isSpecial = false): void {
-  if (enemy.state === 'dead' || enemy.invulnTimer > 0) return;
+export function damageEnemy(
+  enemy: Enemy,
+  attacker: Player | null,
+  dmg: number,
+  kbX: number,
+  kbY: number,
+  forceKD: boolean,
+  isSpecial = false
+): void {
+  if (enemy.state === 'dead' || enemy.state === 'teleport') return;
+  if (enemy.invulnTimer > 0 && !isSpecial) return;
 
-  // Hardcore FC Guard/Block: Elite enemies & Bosses can guard frontal light jabs on Warrior/Supreme!
-  // Mix up with Sweet-Spot Kicks, Flying Knees, Uppercuts, Cyclone Kicks, or Throws to break guard!
-  const isElite = enemy.isBoss || enemy.type === 'chin' || enemy.type === 'ninja' || enemy.type === 'illusion';
-  const isLightJab = !forceKD && !isSpecial && attacker && (attacker.attackType === 'punch1' || attacker.attackType === 'punch2');
-  const blockChance = state.difficulty === 2 ? 0.34 : (state.difficulty === 1 ? 0.18 : 0);
-  if (isElite && isLightJab && (enemy.state === 'idle' || enemy.state === 'walk') && Math.random() < blockChance) {
-    enemy.facing = attacker.x < enemy.x ? -1 : 1;
-    enemy.vx = kbX * 0.25;
+  // Track last-engaged enemy for Solo Right-Side HUD!
+  state.lastTargetEnemyId = enemy.id;
+  state.lastTargetTimer = 240;
+
+  // Classic FC Guard / Block AI on Warrior & Supreme Master for elite foes against light frontal jabs!
+  const canBlock =
+    !isSpecial &&
+    !forceKD &&
+    state.difficulty >= 1 &&
+    (enemy.type === 'chin' ||
+      enemy.type === 'ninja' ||
+      enemy.type === 'illusion' ||
+      enemy.type === 'shadow' ||
+      enemy.isBoss) &&
+    (enemy.state === 'idle' || enemy.state === 'walk') &&
+    attacker &&
+    Math.sign(attacker.x - enemy.x) === enemy.facing;
+
+  if (canBlock && Math.random() < (state.difficulty === 2 ? 0.5 : 0.28)) {
     enemy.state = 'hurt';
     enemy.stateTimer = 8;
-    enemy.aiCooldown = 6; // Ready to counter!
+    enemy.vx = kbX * 0.25;
+    enemy.aiCooldown = Math.min(enemy.aiCooldown, 12);
     audio.sfx('block');
-    spawnParticle(enemy.x - enemy.facing * 8, enemy.y + 30, enemy.z, 'ring', '#38bdf8', 0, 0, 9);
+    spawnParticle(enemy.x + enemy.facing * 12, enemy.y + 28, enemy.z, 'ring', '#38bdf8', 0, 0, 10);
     addFloat(enemy.x, enemy.y + 52, enemy.z, 'BLOCKED!', '#38bdf8');
-    state.hitstop = 2;
     return;
   }
 
   enemy.hp -= dmg;
-  enemy.hitFlash = 4;
-  if (attacker) enemy.facing = attacker.x < enemy.x ? -1 : 1;
-  if (attacker && attacker.grabTarget === enemy && forceKD) attacker.grabTarget = null;
-
-  if (attacker && attacker.idx !== undefined) {
+  enemy.hitFlash = 5;
+  enemy.ladderRef = null;
+  if (attacker) {
+    enemy.facing = attacker.x < enemy.x ? -1 : 1;
     state.comboCount++;
     state.comboTimer = 105;
-    if (state.comboCount === 4 || state.comboCount === 7 || state.comboCount === 10) {
-      const bonus = state.comboCount * 50;
-      addScore(attacker, bonus);
-      addFloat(enemy.x, enemy.y + 58, enemy.z, `COMBO +${bonus}!`, '#38bdf8');
-    }
+    if (state.comboCount > state.maxCombo) state.maxCombo = state.comboCount;
   }
 
-  if (enemy.weapon && (forceKD || Math.random() < 0.45)) {
-    state.items.push({
-      type: enemy.weapon.type, x: enemy.x, z: enemy.z, y: enemy.y + 18,
-      vx: -enemy.facing * 1.6, vy: 2.6, uses: enemy.weapon.uses
-    });
+  // Disarm & Steal: Heavy/Special knockdown or KO knocks held weapon out of enemy's hand!
+  if (enemy.weapon && ((forceKD && isSpecial) || enemy.hp <= 0)) {
+    const dropped = enemy.weapon;
     enemy.weapon = null;
+    state.items.push({
+      type: dropped.type,
+      uses: Math.max(2, dropped.uses),
+      x: enemy.x,
+      y: enemy.y + 24,
+      z: enemy.z,
+      vx: Math.sign(kbX || enemy.facing) * 2.1,
+      vy: 3.4
+    });
+    audio.sfx('disarm');
+    addFloat(enemy.x, enemy.y + 62, enemy.z, 'DISARMED!', '#38bdf8');
   }
 
-  spawnHitSpark(enemy.x, enemy.y + 28, enemy.z, forceKD || isSpecial);
+  spawnHitSpark(enemy.x, enemy.y + 28, enemy.z, isSpecial || forceKD);
+  audio.sfx(isSpecial || forceKD ? 'heavy' : 'hit');
+  state.hitstop = isSpecial ? 5 : forceKD ? 3 : 2;
+  state.shakeTimer = isSpecial ? 9 : forceKD ? 5 : 2;
+  state.shakeMag = isSpecial ? 3.2 : forceKD ? 1.8 : 0.9;
 
-  if (forceKD || isSpecial) {
-    audio.sfx('heavy');
-    state.hitstop = isSpecial ? 5 : 3;
-    state.shakeTimer = isSpecial ? 9 : 4;
-    state.shakeMag = isSpecial ? 3.2 : 1.6;
-  } else {
-    audio.sfx('hit');
-    state.hitstop = 2;
-  }
-
-  if (enemy.type === 'shadow' && !enemy.phase2 && enemy.hp > 0 && enemy.hp <= enemy.maxHp * 0.52) {
+  // Shadow Boss Phase 2 Awakening at 50% HP!
+  if (enemy.type === 'shadow' && !enemy.phase2 && enemy.hp > 0 && enemy.hp <= enemy.maxHp * 0.5) {
     enemy.phase2 = true;
     enemy.sheet = 'shadow2';
     enemy.speed *= 1.18;
@@ -104,7 +149,17 @@ export function damageEnemy(enemy: Enemy, attacker: Player | null, dmg: number, 
     audio.sfx('bossWarn');
     for (let i = 0; i < 16; i++) {
       const a = (Math.PI * 2 * i) / 16;
-      spawnParticle(enemy.x, enemy.y + 26, enemy.z, 'dot', '#f8d878', Math.cos(a) * 3.5, Math.sin(a) * 3.5, 22, 3);
+      spawnParticle(
+        enemy.x,
+        enemy.y + 26,
+        enemy.z,
+        'dot',
+        '#f8d878',
+        Math.cos(a) * 3.5,
+        Math.sin(a) * 3.5,
+        22,
+        3
+      );
     }
   }
 
@@ -116,8 +171,9 @@ export function damageEnemy(enemy: Enemy, attacker: Player | null, dmg: number, 
     enemy.vx = kbX * 1.25;
     enemy.vy = Math.max(3.8, kbY);
     enemy.y = Math.max(enemy.y + 2, 2);
+    state.koCount++;
     audio.sfx('ko');
-    if (attacker && attacker.score !== undefined) {
+    if (attacker) {
       addScore(attacker, enemy.score);
       addFloat(enemy.x, enemy.y + 42, enemy.z, `+${enemy.score}`, '#fef08a');
     }
@@ -150,7 +206,13 @@ export function damageEnemy(enemy: Enemy, attacker: Player | null, dmg: number, 
   }
 }
 
-export function damagePlayer(p: Player, dmg: number, kbX: number, kd = false, srcX: number | null = null): void {
+export function damagePlayer(
+  p: Player,
+  dmg: number,
+  kbX: number,
+  kd = false,
+  srcX: number | null = null
+): void {
   if (p.state === 'dead' || p.invulnTimer > 0) return;
 
   p.hp -= dmg;
@@ -160,6 +222,10 @@ export function damagePlayer(p: Player, dmg: number, kbX: number, kd = false, sr
   if (p.grabTarget) {
     if (p.grabTarget.state === 'grabbed') p.grabTarget.state = 'idle';
     p.grabTarget = null;
+  }
+  if (p.carrying) {
+    shatterCrateFX(p.x, p.y + 18, p.z, p.carrying.kind, p.carrying.drop);
+    p.carrying = null;
   }
   p.ladderRef = null;
 
@@ -201,13 +267,21 @@ export function triggerDynamiteBlast(d: LiveDynamite): void {
   for (let i = 0; i < 24; i++) {
     const a = Math.random() * Math.PI * 2;
     const spd = 1 + Math.random() * 4.5;
-    spawnParticle(d.x, d.y + 12, d.z, 'dot', i % 3 === 0 ? '#fef08a' : (i % 2 ? '#f83800' : '#fb923c'),
-      Math.cos(a) * spd, Math.sin(a) * spd + 1.5, 22, 4);
+    spawnParticle(
+      d.x,
+      d.y + 12,
+      d.z,
+      'dot',
+      i % 3 === 0 ? '#fef08a' : i % 2 ? '#f83800' : '#fb923c',
+      Math.cos(a) * spd,
+      Math.sin(a) * spd + 1.5,
+      22,
+      4
+    );
   }
   spawnParticle(d.x, d.y + 14, d.z, 'ring', '#fef08a', 0, 0, 16);
   addFloat(d.x, d.y + 38, d.z, 'BOOM!', '#f83800');
 
-  // Damage all nearby enemies & crates
   for (const e of state.enemies) {
     if (e.state === 'dead') continue;
     if (d.fromEnemy && e === d.owner) continue;
@@ -216,23 +290,47 @@ export function triggerDynamiteBlast(d: LiveDynamite): void {
       damageEnemy(e, d.fromEnemy ? null : (d.owner as Player | null), 26, dir * 4.2, 4.6, true, true);
     }
   }
-  if (d.fromEnemy || state.gameMode === 2) {
+  if (d.fromEnemy) {
     for (const p of alivePlayers()) {
       if (Math.hypot(p.x - d.x, (p.z - d.z) * 1.4) < 56 && Math.abs(p.y - d.y) < 34) {
         const dir = p.x >= d.x ? 1 : -1;
-        damagePlayer(p, d.fromEnemy ? 8 : 5, dir * 3.6, true, d.x);
+        damagePlayer(p, 8, dir * 3.6, true, d.x);
       }
     }
   }
   for (const c of state.crates) {
-    if (c.hp > 0 && Math.abs(c.x - d.x) < 55) hitCrate(c, d.fromEnemy ? null : (d.owner as Player | null));
+    if (c.hp > 0 && Math.abs(c.x - d.x) < 55) {
+      hitCrate(c, d.fromEnemy ? null : (d.owner as Player | null));
+    }
   }
 }
 
-export function startPlayerAttack(p: Player, type: string): void {
+export function startPlayerAttack(p: Player, type: string, fromHardcoreCrouch = false): void {
   p.state = 'attack';
   p.attackType = type;
   p.attackHitSet.clear();
+
+  if (type === 'throwCrate' && p.carrying) {
+    const carried = p.carrying;
+    p.carrying = null;
+    p.stateTimer = 16;
+    audio.sfx('crateThrow');
+    state.thrownCrates.push({
+      owner: p,
+      kind: carried.kind,
+      drop: carried.drop,
+      x: p.x + p.facing * 16,
+      y: p.y + 28,
+      z: p.z,
+      vx: p.facing * (carried.kind === 'barrel' ? 4.4 : 4.8),
+      vy: carried.kind === 'barrel' ? 2.2 : 2.8,
+      rot: 0,
+      hitSet: new Set(),
+      bounces: 0
+    });
+    addFloat(p.x, p.y + 52, p.z, carried.kind === 'barrel' ? 'BARREL THROW!' : 'CRATE THROW!', '#fb923c');
+    return;
+  }
 
   if (type === 'punch1' || type === 'punch2') {
     p.stateTimer = 11;
@@ -254,7 +352,12 @@ export function startPlayerAttack(p: Player, type: string): void {
     p.invulnTimer = 20;
     audio.sfx('upper');
     spawnSmear(p.x + p.facing * 16, p.y + 42, p.z, p.facing, 'upper');
-    addFloat(p.x, p.y + 52, p.z, 'HYPER UPPERCUT!', '#38bdf8');
+    if (fromHardcoreCrouch) {
+      addScore(p, 250);
+      addFloat(p.x, p.y + 52, p.z, 'PURE FC UPPER! +250', '#38bdf8');
+    } else {
+      addFloat(p.x, p.y + 52, p.z, 'HYPER UPPERCUT!', '#38bdf8');
+    }
   } else if (type === 'knee') {
     p.stateTimer = 22;
     p.vy = 2.9;
@@ -263,7 +366,12 @@ export function startPlayerAttack(p: Player, type: string): void {
     p.invulnTimer = 18;
     audio.sfx('knee');
     spawnSmear(p.x + p.facing * 18, p.y + 28, p.z, p.facing, 'knee');
-    addFloat(p.x, p.y + 52, p.z, 'FLYING KNEE!', '#f8d878');
+    if (fromHardcoreCrouch) {
+      addScore(p, 250);
+      addFloat(p.x, p.y + 52, p.z, 'PURE FC KNEE! +250', '#facc15');
+    } else {
+      addFloat(p.x, p.y + 52, p.z, 'FLYING KNEE!', '#f8d878');
+    }
   } else if (type === 'spin') {
     p.stateTimer = 28;
     p.vy = Math.max(p.vy, 1.8);
@@ -279,16 +387,27 @@ export function startPlayerAttack(p: Player, type: string): void {
     audio.sfx('swing');
     if (p.weapon && p.weapon.type === 'knife') {
       state.projectiles.push({
-        owner: p, fromPlayer: true, type: 'knife',
-        x: p.x + p.facing * 18, y: p.y + 30, z: p.z,
-        vx: p.facing * 6.2, dmg: 16, life: 70
+        owner: p,
+        fromPlayer: true,
+        type: 'knife',
+        x: p.x + p.facing * 18,
+        y: p.y + 30,
+        z: p.z,
+        vx: p.facing * 6.2,
+        dmg: 16,
+        life: 70
       });
       p.weapon.uses--;
       if (p.weapon.uses <= 0) p.weapon = null;
     } else if (p.weapon && p.weapon.type === 'dynamite') {
       state.dynamites.push({
-        owner: p, x: p.x + p.facing * 14, y: p.y + 26, z: p.z,
-        vx: p.facing * 3.4, vy: 3.4, fuse: 58
+        owner: p,
+        x: p.x + p.facing * 14,
+        y: p.y + 26,
+        z: p.z,
+        vx: p.facing * 3.4,
+        vy: 3.4,
+        fuse: 58
       });
       p.weapon = null;
     } else {
@@ -317,18 +436,40 @@ export function tryPickupItem(p: Player): boolean {
   return false;
 }
 
+function tryLiftCrate(p: Player): boolean {
+  if (p.carrying || p.weapon) return false;
+  for (let i = 0; i < state.crates.length; i++) {
+    const c = state.crates[i];
+    if (c.hp <= 0) continue;
+    if (Math.abs(c.y - p.y) < 14 && Math.abs(c.x - p.x) < 26 && Math.abs(c.z - p.z) < 15) {
+      p.carrying = { kind: c.kind, drop: c.drop };
+      state.crates.splice(i, 1);
+      audio.sfx('pickup');
+      addFloat(p.x, p.y + 52, p.z, c.kind === 'barrel' ? 'LIFT BARREL!' : 'LIFT CRATE!', '#fef08a');
+      return true;
+    }
+  }
+  return false;
+}
+
 export function respawnFromPit(p: Player): void {
   const m = MISSIONS[state.missionIdx];
   damagePlayer(p, 10, 0, false);
   if (p.hp <= 0) {
     p.lives--;
-    if (p.lives <= 0) { p.state = 'dead'; return; }
+    if (p.lives <= 0) {
+      p.state = 'dead';
+      return;
+    }
     p.hp = p.maxHp;
   }
-  // Safe spot left of pit
   let safeX = Math.max(state.cameraX + 36, p.x - 44);
-  for (const pit of m.pits) {
-    if (safeX >= pit.x1 - 16 && safeX <= pit.x2 + 16) safeX = pit.x1 - 24;
+  if (m.stageSpecial === 'truck' || m.stageSpecial === 'elevator') {
+    safeX = 213;
+  } else {
+    for (const pit of m.pits) {
+      if (safeX >= pit.x1 - 16 && safeX <= pit.x2 + 16) safeX = pit.x1 - 24;
+    }
   }
   p.x = safeX;
   p.y = 32;
@@ -349,11 +490,11 @@ export function updatePlayer(p: Player): void {
     if (p.comboResetTimer === 0) p.comboStep = 0;
   }
 
-  const inp = readInput(p.idx);
+  const inp = readInput();
   const m = MISSIONS[state.missionIdx];
   const gInfo = getGroundInfo(p.x, p.y);
 
-  // Helicopter Hatch Suction Wind (Mission 3)
+  // Mission 3 Helicopter Hatch Suction Wind
   if (state.hatchOpen && m.hasHatch) {
     p.x += 1.45;
     if (p.x > state.cameraX + W - 32) {
@@ -363,10 +504,13 @@ export function updatePlayer(p: Player): void {
     }
   }
 
-  // Ladder Climbing State!
+  // Ladder Climbing State
   if (p.state === 'climb') {
     const lad = p.ladderRef;
-    if (!lad) { p.state = 'idle'; return; }
+    if (!lad) {
+      p.state = 'idle';
+      return;
+    }
     p.x = lad.x;
     if (inp.up) p.y += 1.7;
     if (inp.down) p.y -= 1.7;
@@ -375,7 +519,7 @@ export function updatePlayer(p: Player): void {
       p.state = 'jump';
       p.jumpStartY = p.y;
       p.vy = 3.8;
-      p.vx = (inp.left ? -2 : (inp.right ? 2 : 0));
+      p.vx = inp.left ? -2 : inp.right ? 2 : 0;
       audio.sfx('jump');
       return;
     }
@@ -398,7 +542,7 @@ export function updatePlayer(p: Player): void {
       p.state = 'jump';
       p.jumpStartY = p.y;
       p.vy = 2.6;
-      p.vx = (p.x >= gInfo.gear.x ? 2.1 : -2.1);
+      p.vx = p.x >= gInfo.gear.x ? 2.1 : -2.1;
       p.y += 2;
       addFloat(p.x, p.y + 44, p.z, 'SLIPPED!', '#fb923c');
     }
@@ -416,7 +560,10 @@ export function updatePlayer(p: Player): void {
     const g2 = getGroundInfo(p.x, p.y);
     if (p.y <= g2.floorY) {
       if (g2.pit) {
-        if (p.y < -36) { respawnFromPit(p); return; }
+        if (p.y < -36) {
+          respawnFromPit(p);
+          return;
+        }
       } else if (!p.bounced && p.vy < -2.4) {
         p.y = g2.floorY + 1;
         p.vy = 1.9;
@@ -433,19 +580,20 @@ export function updatePlayer(p: Player): void {
     }
     p.stateTimer--;
     if (p.stateTimer <= 0 && p.y <= g2.floorY + 1 && !g2.pit) {
+      const crouchFrames = state.inputTiming === 'hardcore' ? 9 : 18;
       if (p.hp <= 0) {
         p.lives--;
         if (p.lives > 0) {
           p.hp = p.maxHp;
           p.state = 'crouch';
-          p.crouchTimer = 18;
+          p.crouchTimer = crouchFrames;
           p.invulnTimer = 90;
         } else {
           p.state = 'dead';
         }
       } else {
         p.state = 'crouch';
-        p.crouchTimer = 18;
+        p.crouchTimer = crouchFrames;
         p.invulnTimer = 42;
       }
     }
@@ -454,16 +602,21 @@ export function updatePlayer(p: Player): void {
       p.state = 'jump';
       p.jumpStartY = p.y;
       p.vy = 0;
+    } else if (p.carrying) {
+      p.crouchTimer--;
+      if (inp.atkL || inp.atkR) startPlayerAttack(p, 'throwCrate');
+      else if (p.crouchTimer <= 0) p.state = 'idle';
     } else {
       p.crouchTimer--;
       const pressedFwd = (p.facing === 1 && inp.atkR) || (p.facing === -1 && inp.atkL);
       const anyAtk = inp.atkL || inp.atkR;
+      const isHC = state.inputTiming === 'hardcore';
       if (inp.upper || (inp.jump && anyAtk)) {
-        startPlayerAttack(p, 'uppercut');
+        startPlayerAttack(p, 'uppercut', isHC);
       } else if (inp.knee || pressedFwd || (state.controlMode === 'modern' && inp.atkR)) {
-        startPlayerAttack(p, 'knee');
+        startPlayerAttack(p, 'knee', isHC);
       } else if (anyAtk) {
-        startPlayerAttack(p, 'uppercut');
+        startPlayerAttack(p, 'uppercut', isHC);
       } else if (p.crouchTimer <= 0) {
         p.state = 'idle';
       }
@@ -497,6 +650,7 @@ export function updatePlayer(p: Player): void {
         t.hitFlash = 4;
         state.comboCount++;
         state.comboTimer = 105;
+        if (state.comboCount > state.maxCombo) state.maxCombo = state.comboCount;
         spawnHitSpark(t.x, t.y + 26, t.z, false);
         audio.sfx('hit');
         state.hitstop = 2;
@@ -520,7 +674,9 @@ export function updatePlayer(p: Player): void {
     p.vy -= 0.28;
 
     if (inp.atkL || inp.atkR) {
-      if (Math.abs(p.vy) < 2.2 && p.y > gInfo.floorY + 12) {
+      if (p.carrying) {
+        startPlayerAttack(p, 'throwCrate');
+      } else if (Math.abs(p.vy) < 2.2 && p.y > gInfo.floorY + 12) {
         startPlayerAttack(p, 'spin');
       } else {
         if (state.controlMode === 'classic') p.facing = inp.atkR ? 1 : -1;
@@ -531,7 +687,10 @@ export function updatePlayer(p: Player): void {
     const g2 = getGroundInfo(p.x, p.y);
     if (p.vy <= 0 && p.y <= g2.floorY) {
       if (g2.pit) {
-        if (p.y < -36) { respawnFromPit(p); return; }
+        if (p.y < -36) {
+          respawnFromPit(p);
+          return;
+        }
       } else {
         p.y = g2.floorY;
         p.vy = 0;
@@ -540,17 +699,22 @@ export function updatePlayer(p: Player): void {
         spawnParticle(p.x - 8, p.y + 2, p.z, 'dot', '#d4d4d8', -0.8, 0.4, 10, 2);
         spawnParticle(p.x + 8, p.y + 2, p.z, 'dot', '#d4d4d8', 0.8, 0.4, 10, 2);
         p.state = 'crouch';
-        p.crouchTimer = 15;
+        p.crouchTimer = state.inputTiming === 'hardcore' ? 8 : 15;
       }
     }
   } else if (p.state === 'attack') {
     p.stateTimer--;
-    if (p.attackType === 'uppercut' || p.attackType === 'knee' || p.attackType === 'spin' || p.attackType === 'jumpkick') {
+    if (
+      p.attackType === 'uppercut' ||
+      p.attackType === 'knee' ||
+      p.attackType === 'spin' ||
+      p.attackType === 'jumpkick'
+    ) {
       p.x += p.vx;
       const g2 = getGroundInfo(p.x, p.y);
       if (p.y > g2.floorY || p.vy > 0) {
         p.y += p.vy;
-        p.vy -= (p.attackType === 'spin' ? 0.16 : 0.25);
+        p.vy -= p.attackType === 'spin' ? 0.16 : 0.25;
         if (p.y <= g2.floorY && !g2.pit) {
           p.y = g2.floorY;
           p.vy = 0;
@@ -577,14 +741,15 @@ export function updatePlayer(p: Player): void {
       }
     }
   } else {
-    let dx = 0, dz = 0;
+    let dx = 0;
+    let dz = 0;
     if (inp.left) dx -= 1;
     if (inp.right) dx += 1;
     if (inp.up) dz -= 1;
     if (inp.down) dz += 1;
 
-    // Check Ladder Climb Trigger
-    if (inp.up || inp.down) {
+    // Ladder Climb Trigger (not while carrying a heavy crate!)
+    if (!p.carrying && (inp.up || inp.down)) {
       for (const lad of m.ladders) {
         if (Math.abs(p.x - lad.x) < 16 && p.z <= LANE_MIN_Z + 18) {
           if ((inp.up && p.y < lad.elev) || (inp.down && p.y > 0)) {
@@ -598,12 +763,12 @@ export function updatePlayer(p: Player): void {
       }
     }
 
-    const spdX = 2.25;
-    const spdZ = 1.35;
+    const spdX = p.carrying ? 1.85 : 2.25;
+    const spdZ = p.carrying ? 1.15 : 1.35;
     if (dx !== 0) p.facing = dx > 0 ? 1 : -1;
     p.x += dx * spdX;
     p.z += dz * spdZ;
-    p.state = (dx !== 0 || dz !== 0) ? 'walk' : 'idle';
+    p.state = dx !== 0 || dz !== 0 ? 'walk' : 'idle';
 
     const g2 = getGroundInfo(p.x, p.y);
     if (p.y > g2.floorY + 2) {
@@ -624,8 +789,8 @@ export function updatePlayer(p: Player): void {
       }
     }
 
-    // Auto-grab stunned enemies
-    if ((dx !== 0 || dz !== 0) && p.state === 'walk') {
+    // Auto-grab stunned enemies (when not carrying)
+    if (!p.carrying && (dx !== 0 || dz !== 0) && p.state === 'walk') {
       for (const e of state.enemies) {
         if (e.state === 'stun' && Math.abs(e.x - p.x) < 24 && Math.abs(e.z - p.z) < 14 && Math.abs(e.y - p.y) < 14) {
           p.state = 'grab';
@@ -640,7 +805,19 @@ export function updatePlayer(p: Player): void {
     }
 
     if (p.state === 'idle' || p.state === 'walk') {
-      if (inp.upper) {
+      if (p.carrying) {
+        if (inp.atkL || inp.atkR) {
+          if (state.controlMode === 'classic') p.facing = inp.atkR ? 1 : -1;
+          startPlayerAttack(p, 'throwCrate');
+        } else if (inp.jump) {
+          p.state = 'jump';
+          p.jumpStartY = p.y;
+          p.vy = 4.6;
+          p.vx = dx * 1.9;
+          p.y += 2;
+          audio.sfx('jump');
+        }
+      } else if (inp.upper) {
         startPlayerAttack(p, 'uppercut');
       } else if (inp.knee) {
         startPlayerAttack(p, 'knee');
@@ -653,7 +830,9 @@ export function updatePlayer(p: Player): void {
         audio.sfx('jump');
       } else if (inp.atkL || inp.atkR) {
         if (!p.weapon && tryPickupItem(p)) {
-          // picked up
+          // picked up item
+        } else if (!p.weapon && tryLiftCrate(p)) {
+          // lifted crate/barrel overhead!
         } else if (p.weapon) {
           if (state.controlMode === 'classic') p.facing = inp.atkR ? 1 : -1;
           startPlayerAttack(p, 'weapon');
@@ -662,7 +841,7 @@ export function updatePlayer(p: Player): void {
           if (pressedDir === p.facing) {
             p.comboStep = (p.comboStep % 3) + 1;
             p.comboResetTimer = 30;
-            startPlayerAttack(p, p.comboStep === 3 ? 'punch3' : (p.comboStep === 2 ? 'punch2' : 'punch1'));
+            startPlayerAttack(p, p.comboStep === 3 ? 'punch3' : p.comboStep === 2 ? 'punch2' : 'punch1');
           } else {
             p.facing = pressedDir;
             startPlayerAttack(p, 'kick');
@@ -671,7 +850,7 @@ export function updatePlayer(p: Player): void {
           if (inp.atkL) {
             p.comboStep = (p.comboStep % 3) + 1;
             p.comboResetTimer = 30;
-            startPlayerAttack(p, p.comboStep === 3 ? 'punch3' : (p.comboStep === 2 ? 'punch2' : 'punch1'));
+            startPlayerAttack(p, p.comboStep === 3 ? 'punch3' : p.comboStep === 2 ? 'punch2' : 'punch1');
           } else {
             startPlayerAttack(p, 'kick');
           }
@@ -688,9 +867,17 @@ export function updatePlayer(p: Player): void {
 
 export function checkPlayerAttackHits(p: Player): void {
   const t = p.attackType;
-  if (t === 'throw' || (t === 'weapon' && !p.weapon)) return;
+  if (t === 'throw' || t === 'throwCrate' || (t === 'weapon' && !p.weapon)) return;
 
-  let reach = 34, zTol = 16, dmg = 7, kb = 2.6, ku = 3.0, kd = false, special = false, bothSides = false;
+  let reach = 34;
+  let zTol = 16;
+  let dmg = 7;
+  let kb = 2.6;
+  let ku = 3.0;
+  let kd = false;
+  let special = false;
+  let bothSides = false;
+
   if (t === 'punch1' || t === 'punch2') { reach = 32; dmg = 7; kb = 1.6; }
   else if (t === 'punch3') { reach = 36; dmg = 12; kb = 3.4; ku = 3.6; kd = true; }
   else if (t === 'kick') { reach = 40; dmg = 9; kb = 2.8; ku = 2.8; }
@@ -698,14 +885,14 @@ export function checkPlayerAttackHits(p: Player): void {
   else if (t === 'spin') { reach = 42; zTol = 20; dmg = 14; kb = 3.8; ku = 3.6; kd = true; special = true; bothSides = true; }
   else if (t === 'knee') { reach = 38; zTol = 18; dmg = 22; kb = 4.8; ku = 3.8; kd = true; special = true; }
   else if (t === 'uppercut') { reach = 34; zTol = 18; dmg = 19; kb = 2.4; ku = 5.4; kd = true; special = true; }
-  else if (t === 'weapon') {
-    const wt = p.weapon!.type;
-    reach = wt === 'whip' ? 52 : 44;
-    dmg = wt === 'whip' ? 13 : 16;
-    kb = 3.6; ku = 3.6; kd = true;
+  else if (t === 'weapon' && p.weapon) {
+    const wt = p.weapon.type;
+    if (wt === 'chain') { reach = 56; dmg = 15; kb = 3.8; ku = 3.8; kd = true; special = true; }
+    else if (wt === 'shovel') { reach = 48; dmg = 18; kb = 4.4; ku = 4.0; kd = true; special = true; }
+    else if (wt === 'whip') { reach = 52; dmg = 13; kb = 3.6; ku = 3.6; kd = true; }
+    else { reach = 44; dmg = 16; kb = 3.6; ku = 3.6; kd = true; }
   }
 
-  // High-Drop aerial bonus when leaping off an elevated scaffold!
   const isHighDrop = (t === 'jumpkick' || t === 'spin') && p.jumpStartY >= 24 && p.y < p.jumpStartY - 8;
   if (isHighDrop) dmg = Math.round(dmg * 1.5);
 
@@ -714,36 +901,44 @@ export function checkPlayerAttackHits(p: Player): void {
     const c = state.crates[i];
     if (c.hp <= 0 || p.attackHitSet.has('crate_' + i)) continue;
     const dx = c.x - p.x;
-    const inFront = bothSides ? Math.abs(dx) <= reach : (dx * p.facing >= -8 && dx * p.facing <= reach);
+    const inFront = bothSides ? Math.abs(dx) <= reach : dx * p.facing >= -8 && dx * p.facing <= reach;
     if (inFront && Math.abs(c.z - p.z) <= zTol + 4 && Math.abs(c.y - p.y) < 28) {
       p.attackHitSet.add('crate_' + i);
       hitCrate(c, p);
     }
   }
 
-  // Hit Enemies (including Ground Stomp on downed foes!)
+  // Hit Enemies (including Ground Stomp!)
   for (const e of state.enemies) {
     if (e.state === 'dead' || e.state === 'teleport') continue;
     if (p.attackHitSet.has(e.id)) continue;
 
     const dx = e.x - p.x;
-    const inFront = bothSides ? Math.abs(dx) <= reach : (dx * p.facing >= -8 && dx * p.facing <= reach);
+    const inFront = bothSides ? Math.abs(dx) <= reach : dx * p.facing >= -8 && dx * p.facing <= reach;
 
     if (e.state === 'knockdown') {
-      // Ground Stomp追击! Hit downed enemy lying flat on the ground
       const eg = getGroundInfo(e.x, e.y);
-      if ((t === 'kick' || t === 'punch1' || t === 'punch2') && e.hp > 0 && e.y <= eg.floorY + 2 && Math.abs(dx) <= 26 && Math.abs(e.z - p.z) <= 13 && Math.abs(e.y - p.y) < 12) {
+      if (
+        (t === 'kick' || t === 'punch1' || t === 'punch2') &&
+        e.hp > 0 &&
+        e.y <= eg.floorY + 2 &&
+        Math.abs(dx) <= 26 &&
+        Math.abs(e.z - p.z) <= 13 &&
+        Math.abs(e.y - p.y) < 12
+      ) {
         p.attackHitSet.add(e.id);
         e.hp = Math.max(0, e.hp - 6);
         e.hitFlash = 4;
         e.stateTimer = Math.max(e.stateTimer, 18);
         state.comboCount++;
         state.comboTimer = 105;
+        if (state.comboCount > state.maxCombo) state.maxCombo = state.comboCount;
         audio.sfx('stomp');
         spawnHitSpark(e.x, e.y + 8, e.z, false);
         addFloat(e.x, e.y + 30, e.z, 'STOMP!', '#fb923c');
         state.hitstop = 3;
         if (e.hp <= 0) {
+          state.koCount++;
           audio.sfx('ko');
           addScore(p, e.score);
         }
@@ -762,21 +957,13 @@ export function checkPlayerAttackHits(p: Player): void {
       }
     }
   }
+}
 
-  // 2P Mode B Friendly Fire!
-  if (state.gameMode === 2) {
-    for (const other of state.players) {
-      if (other === p || other.state === 'dead' || other.state === 'knockdown') continue;
-      if (p.attackHitSet.has('p_' + other.idx)) continue;
-      const dx = other.x - p.x;
-      const inFront = bothSides ? Math.abs(dx) <= reach : (dx * p.facing >= -6 && dx * p.facing <= reach);
-      if (inFront && Math.abs(other.z - p.z) <= zTol && Math.abs(other.y - p.y) < 30) {
-        p.attackHitSet.add('p_' + other.idx);
-        const dir = dx >= 0 ? 1 : -1;
-        damagePlayer(other, Math.max(2, Math.floor(dmg * 0.38)), (bothSides ? dir : p.facing) * kb, kd, p.x);
-      }
-    }
-  }
+function pitCallout(kind: string): string {
+  if (kind === 'spikes') return 'SPIKED KO!';
+  if (kind === 'highway') return 'ROAD KILL!';
+  if (kind === 'shaft') return 'SHAFT DROP!';
+  return 'RING OUT!';
 }
 
 export function updateEnemy(e: Enemy): void {
@@ -787,12 +974,13 @@ export function updateEnemy(e: Enemy): void {
 
   const m = MISSIONS[state.missionIdx];
 
-  // Mission 3 Helicopter Hatch Suction!
+  // Mission 3 Helicopter Hatch Suction
   if (state.hatchOpen && m.hasHatch) {
-    e.x += (e.state === 'knockdown' ? 2.2 : 1.15);
+    e.x += e.state === 'knockdown' ? 2.2 : 1.15;
     if (e.x > state.cameraX + W - 12) {
       e.hp = 0;
       e.state = 'dead';
+      state.koCount++;
       audio.sfx('ko');
       addFloat(state.cameraX + W - 52, 52, e.z, 'SUCKED OUT!', '#fef08a');
       if (state.players[0]) addScore(state.players[0], e.score + 500);
@@ -800,10 +988,13 @@ export function updateEnemy(e: Enemy): void {
     }
   }
 
-  // Enemy Ladder Climbing State!
+  // Enemy Ladder Climbing State
   if (e.state === 'climb') {
     const lad = e.ladderRef;
-    if (!lad) { e.state = 'idle'; return; }
+    if (!lad) {
+      e.state = 'idle';
+      return;
+    }
     e.x = lad.x;
     e.z = LANE_MIN_Z + 8;
     const dirY = Math.sign(e.ladderGoalY - e.y);
@@ -850,7 +1041,7 @@ export function updateEnemy(e: Enemy): void {
     e.y += e.vy;
     e.vy -= 0.27;
 
-    // Mission 4 Classic FC Mechanic: Uppercut / Throw enemies into the Spiked Ceiling!
+    // Mission 4 Ceiling Spike Impale
     if (m.ceilingSpikes && m.ceilingSpikes.length > 0 && e.y > 42 && e.vy > 0) {
       for (const cs of m.ceilingSpikes) {
         if (e.x >= cs.x1 && e.x <= cs.x2) {
@@ -863,7 +1054,10 @@ export function updateEnemy(e: Enemy): void {
           addFloat(e.x, e.y + 52, e.z, 'CEILING SPIKE!', '#ef4444');
           state.shakeTimer = 7;
           state.shakeMag = 2.8;
-          if (e.hp <= 0 && state.players[0]) addScore(state.players[0], e.score + 300);
+          if (e.hp <= 0 && state.players[0]) {
+            state.koCount++;
+            addScore(state.players[0], e.score + 300);
+          }
           break;
         }
       }
@@ -875,20 +1069,19 @@ export function updateEnemy(e: Enemy): void {
         if (e.y < -36) {
           e.hp = 0;
           e.state = 'dead';
+          state.koCount++;
           audio.sfx('ko');
-          addFloat(e.x, 26, e.z, g2.pit.kind === 'spikes' ? 'SPIKED KO!' : 'RING OUT!', '#f83800');
+          addFloat(Math.max(40, Math.min(m.width - 40, e.x)), 28, e.z, pitCallout(g2.pit.kind), '#f83800');
           if (state.players[0]) addScore(state.players[0], e.score + 400);
           return;
         }
       } else {
-        // Extra Fall Damage if knocked off an elevated scaffold!
         if (prevY - g2.floorY > 8 && e.vy < -4.2) {
           e.hp = Math.max(0, e.hp - 12);
           addFloat(e.x, g2.floorY + 34, e.z, 'FALL DMG!', '#fb923c');
           state.shakeTimer = 5;
           state.shakeMag = 2;
         }
-        // Authentic Arcade Ground Bounce!
         if (!e.bounced && e.vy < -2.3) {
           e.y = g2.floorY + 1;
           e.vy = 2.0;
@@ -910,17 +1103,36 @@ export function updateEnemy(e: Enemy): void {
       if (e.hp <= 0) {
         e.state = 'dead';
         if (e.type === 'burnov') {
-          // Iconic FC DD2 Easter Egg: Burnov vanishes leaving his red mask & suspenders!
           audio.sfx('burnovPoof');
           state.props.push({ type: 'burnovMask', x: e.x, y: e.y, z: e.z });
           addFloat(e.x, e.y + 40, e.z, 'VANISHED!!', '#fef08a');
           for (let i = 0; i < 18; i++) {
             const a = (Math.PI * 2 * i) / 18;
-            spawnParticle(e.x, e.y + 16, e.z, 'dot', i % 2 ? '#ffffff' : '#ef4444', Math.cos(a) * 2.8, Math.sin(a) * 2.2 + 0.8, 22, 3);
+            spawnParticle(
+              e.x,
+              e.y + 16,
+              e.z,
+              'dot',
+              i % 2 ? '#ffffff' : '#ef4444',
+              Math.cos(a) * 2.8,
+              Math.sin(a) * 2.2 + 0.8,
+              22,
+              3
+            );
           }
         } else {
           for (let i = 0; i < 10; i++) {
-            spawnParticle(e.x + (Math.random() - 0.5) * 24, e.y + 10 + Math.random() * 18, e.z, 'dot', '#fcfcfc', 0, 0.9, 16, 2);
+            spawnParticle(
+              e.x + (Math.random() - 0.5) * 24,
+              e.y + 10 + Math.random() * 18,
+              e.z,
+              'dot',
+              '#fcfcfc',
+              0,
+              0.9,
+              16,
+              2
+            );
           }
         }
         return;
@@ -934,7 +1146,7 @@ export function updateEnemy(e: Enemy): void {
     if (e.stateTimer === 15) {
       const targets = alivePlayers();
       if (targets.length > 0) {
-        const tp = targets[Math.floor(Math.random() * targets.length)];
+        const tp = targets[0];
         const side = tp.x > state.cameraX + W / 2 ? -1 : 1;
         e.x = Math.max(state.cameraX + 36, Math.min(state.cameraX + W - 36, tp.x + side * 95));
         e.z = Math.max(LANE_MIN_Z + 6, Math.min(LANE_MAX_Z - 6, tp.z));
@@ -944,7 +1156,7 @@ export function updateEnemy(e: Enemy): void {
     }
     if (e.stateTimer <= 0) {
       e.state = 'windup';
-      e.attackType = (e.phase2 && Math.random() < 0.5) ? 'ghostDash' : 'orb';
+      e.attackType = e.phase2 && Math.random() < 0.5 ? 'ghostDash' : 'orb';
       e.stateTimer = 16;
     }
   } else if (e.state === 'windup') {
@@ -959,7 +1171,6 @@ export function updateEnemy(e: Enemy): void {
         e.y += 2;
         audio.sfx('jump');
       } else if (e.attackType === 'bodySlam') {
-        // Burnov Signature Leaping Body-Press Slam!
         e.stateTimer = 36;
         e.vy = 5.4;
         e.vx = e.facing * 2.4;
@@ -967,7 +1178,6 @@ export function updateEnemy(e: Enemy): void {
         audio.sfx('jump');
         addFloat(e.x, e.y + 62, e.z, 'BODY SLAM!', '#f87171');
       } else if (e.attackType === 'ghostDash') {
-        // Mysterious Warrior Signature Ghost Clone Dash!
         e.stateTimer = 22;
         e.vx = e.facing * 5.2;
         audio.sfx('knee');
@@ -981,24 +1191,42 @@ export function updateEnemy(e: Enemy): void {
         audio.sfx('orb');
         const spd = e.phase2 ? 3.5 : 2.7;
         state.projectiles.push({
-          owner: e, fromPlayer: false, type: 'orb',
-          x: e.x + e.facing * 20, y: e.y + 30, z: e.z,
-          vx: e.facing * spd, dmg: e.dmg, life: 130
+          owner: e,
+          fromPlayer: false,
+          type: 'orb',
+          x: e.x + e.facing * 20,
+          y: e.y + 30,
+          z: e.z,
+          vx: e.facing * spd,
+          dmg: e.dmg,
+          life: 130
         });
         if (e.phase2) {
           state.projectiles.push({
-            owner: e, fromPlayer: false, type: 'orb',
-            x: e.x + e.facing * 14, y: e.y + 18, z: Math.min(LANE_MAX_Z, e.z + 14),
-            vx: e.facing * (spd * 0.85), dmg: e.dmg, life: 130
+            owner: e,
+            fromPlayer: false,
+            type: 'orb',
+            x: e.x + e.facing * 14,
+            y: e.y + 18,
+            z: Math.min(LANE_MAX_Z, e.z + 14),
+            vx: e.facing * (spd * 0.85),
+            dmg: e.dmg,
+            life: 130
           });
         }
       } else if (e.attackType === 'throwKnife' && e.weapon) {
         e.stateTimer = 16;
         audio.sfx('swing');
         state.projectiles.push({
-          owner: e, fromPlayer: false, type: 'knife',
-          x: e.x + e.facing * 16, y: e.y + 30, z: e.z,
-          vx: e.facing * 4.4, dmg: e.dmg + 1, life: 90
+          owner: e,
+          fromPlayer: false,
+          type: 'knife',
+          x: e.x + e.facing * 16,
+          y: e.y + 30,
+          z: e.z,
+          vx: e.facing * 4.4,
+          dmg: e.dmg + 1,
+          life: 90
         });
         e.weapon.uses--;
         if (e.weapon.uses <= 0) e.weapon = null;
@@ -1006,9 +1234,14 @@ export function updateEnemy(e: Enemy): void {
         e.stateTimer = 18;
         audio.sfx('swing');
         state.dynamites.push({
-          owner: e, fromEnemy: true,
-          x: e.x + e.facing * 14, y: e.y + 26, z: e.z,
-          vx: e.facing * 3.1, vy: 3.3, fuse: 62
+          owner: e,
+          fromEnemy: true,
+          x: e.x + e.facing * 14,
+          y: e.y + 26,
+          z: e.z,
+          vx: e.facing * 3.1,
+          vy: 3.3,
+          fuse: 62
         });
         addFloat(e.x, e.y + 50, e.z, 'DYNAMITE!', '#f97316');
         e.weapon.uses--;
@@ -1030,7 +1263,6 @@ export function updateEnemy(e: Enemy): void {
         e.vy = 0;
         e.vx = 0;
         if (e.attackType === 'bodySlam') {
-          // Shockwave slam on landing!
           audio.sfx('heavy');
           state.shakeTimer = 10;
           state.shakeMag = 3.5;
@@ -1055,8 +1287,19 @@ export function updateEnemy(e: Enemy): void {
       e.vx *= 0.94;
     }
 
-    if (e.attackType !== 'orb' && e.attackType !== 'throwKnife' && e.attackType !== 'throwDynamite' && e.attackType !== 'bodySlam') {
-      const reach = e.big ? 42 : (e.weapon && e.weapon.type === 'whip' ? 46 : 32);
+    if (
+      e.attackType !== 'orb' &&
+      e.attackType !== 'throwKnife' &&
+      e.attackType !== 'throwDynamite' &&
+      e.attackType !== 'bodySlam'
+    ) {
+      const reach = e.big
+        ? 42
+        : e.weapon && (e.weapon.type === 'whip' || e.weapon.type === 'chain')
+          ? 48
+          : e.weapon && e.weapon.type === 'shovel'
+            ? 42
+            : 32;
       const kd = e.attackType === 'jumpkick' || e.attackType === 'charge' || e.attackType === 'ghostDash' || e.big;
       for (const p of alivePlayers()) {
         if (e.attackHitSet.has(p.idx)) continue;
@@ -1081,8 +1324,9 @@ export function updateEnemy(e: Enemy): void {
       if (gInfo.pit && e.y < -36) {
         e.hp = 0;
         e.state = 'dead';
+        state.koCount++;
         audio.sfx('ko');
-        addFloat(e.x, 26, e.z, gInfo.pit.kind === 'spikes' ? 'SPIKED KO!' : 'RING OUT!', '#f83800');
+        addFloat(Math.max(40, Math.min(m.width - 40, e.x)), 28, e.z, pitCallout(gInfo.pit.kind), '#f83800');
         if (state.players[0]) addScore(state.players[0], e.score + 400);
         return;
       }
@@ -1090,24 +1334,26 @@ export function updateEnemy(e: Enemy): void {
     }
 
     const targets = alivePlayers();
-    if (targets.length === 0) { e.state = 'idle'; return; }
-
-    let target = targets[0], best = Infinity;
-    for (const p of targets) {
-      const d = Math.hypot(p.x - e.x, (p.z - e.z) * 1.6);
-      if (d < best) { best = d; target = p; }
+    if (targets.length === 0) {
+      e.state = 'idle';
+      return;
     }
+    const target = targets[0];
     if (e.aiCooldown > 0) e.aiCooldown--;
 
-    // Enemy Ladder-Chasing AI when player is on a different elevation!
+    // Enemy Ladder-Chasing AI
     if (!e.big && m.ladders.length > 0 && Math.abs(target.y - e.y) > 18) {
-      let bestLad = m.ladders[0], ladD = Infinity;
+      let bestLad = m.ladders[0];
+      let ladD = Infinity;
       for (const lad of m.ladders) {
         const d = Math.abs(lad.x - e.x);
-        if (d < ladD) { ladD = d; bestLad = lad; }
+        if (d < ladD) {
+          ladD = d;
+          bestLad = lad;
+        }
       }
       const dxL = bestLad.x - e.x;
-      const dzL = (LANE_MIN_Z + 8) - e.z;
+      const dzL = LANE_MIN_Z + 8 - e.z;
       if (Math.abs(dxL) < 10 && Math.abs(dzL) < 10) {
         e.state = 'climb';
         e.ladderRef = bestLad;
@@ -1122,15 +1368,19 @@ export function updateEnemy(e: Enemy): void {
       return;
     }
 
-    // Enemy Weapon-Scramble AI: pick up dropped weapons nearby!
+    // Enemy Weapon-Scramble AI
     if (!e.weapon && !e.big && !e.isBoss && state.items.length > 0) {
-      let pickIdx = -1, pickDist = 96;
+      let pickIdx = -1;
+      let pickDist = 96;
       for (let i = 0; i < state.items.length; i++) {
         const it = state.items[i];
         if (it.type === 'meat' || it.type === 'dynamite') continue;
         if (Math.abs(it.y - e.y) > 12) continue;
         const d = Math.hypot(it.x - e.x, it.z - e.z);
-        if (d < pickDist) { pickDist = d; pickIdx = i; }
+        if (d < pickDist) {
+          pickDist = d;
+          pickIdx = i;
+        }
       }
       if (pickIdx >= 0) {
         const it = state.items[pickIdx];
@@ -1154,25 +1404,50 @@ export function updateEnemy(e: Enemy): void {
     const dz = target.z - e.z;
     e.facing = dx >= 0 ? 1 : -1;
 
-    // Shadow Boss Teleport / Ghost Dash
     if (e.type === 'shadow' && e.aiCooldown <= 0 && Math.random() < (e.phase2 ? 0.055 : 0.03)) {
       e.state = 'teleport';
       e.stateTimer = 30;
       e.aiCooldown = e.phase2 ? 50 : 78;
       for (let i = 0; i < 8; i++) {
-        spawnParticle(e.x, e.y + 26, e.z, 'dot', e.phase2 ? '#f8d878' : '#38bdf8', (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3, 18, 3);
+        spawnParticle(
+          e.x,
+          e.y + 26,
+          e.z,
+          'dot',
+          e.phase2 ? '#f8d878' : '#38bdf8',
+          (Math.random() - 0.5) * 3,
+          (Math.random() - 0.5) * 3,
+          18,
+          3
+        );
       }
       return;
     }
 
-    if (e.weapon && e.weapon.type === 'knife' && e.aiCooldown <= 0 && Math.abs(dz) < 14 && Math.abs(dx) > 85 && Math.abs(dx) < 220 && Math.abs(e.y - target.y) < 16) {
+    if (
+      e.weapon &&
+      e.weapon.type === 'knife' &&
+      e.aiCooldown <= 0 &&
+      Math.abs(dz) < 14 &&
+      Math.abs(dx) > 85 &&
+      Math.abs(dx) < 220 &&
+      Math.abs(e.y - target.y) < 16
+    ) {
       e.state = 'windup';
       e.attackType = 'throwKnife';
       e.stateTimer = 18;
       return;
     }
 
-    if (e.weapon && e.weapon.type === 'dynamite' && e.aiCooldown <= 0 && Math.abs(dz) < 22 && Math.abs(dx) > 75 && Math.abs(dx) < 195 && Math.abs(e.y - target.y) < 16) {
+    if (
+      e.weapon &&
+      e.weapon.type === 'dynamite' &&
+      e.aiCooldown <= 0 &&
+      Math.abs(dz) < 22 &&
+      Math.abs(dx) > 75 &&
+      Math.abs(dx) < 195 &&
+      Math.abs(e.y - target.y) < 16
+    ) {
       e.state = 'windup';
       e.attackType = 'throwDynamite';
       e.stateTimer = 22;
@@ -1183,31 +1458,55 @@ export function updateEnemy(e: Enemy): void {
     const flank = e.flankSide || (e.x < target.x ? -1 : 1);
     const goalX = target.x + flank * desiredRange;
     const distX = goalX - e.x;
-    const activeAttackers = state.enemies.filter(o => o.state === 'windup' || o.state === 'attack').length;
+    const activeAttackers = state.enemies.filter((o) => o.state === 'windup' || o.state === 'attack').length;
 
-    if (Math.abs(dx) <= desiredRange + 8 && Math.abs(dz) <= 13 && Math.abs(e.y - target.y) < 20 && e.aiCooldown <= 0 && activeAttackers < 2) {
+    if (
+      Math.abs(dx) <= desiredRange + 8 &&
+      Math.abs(dz) <= 13 &&
+      Math.abs(e.y - target.y) < 20 &&
+      e.aiCooldown <= 0 &&
+      activeAttackers < 2
+    ) {
       e.state = 'windup';
-      if (e.type === 'burnov' && Math.random() < 0.34) { e.attackType = 'bodySlam'; e.stateTimer = 22; }
-      else if (e.big && Math.random() < 0.42) { e.attackType = 'charge'; e.stateTimer = 20; }
-      else if ((e.type === 'ninja' || e.type === 'chin' || e.type === 'shadow' || e.type === 'illusion') && Math.random() < 0.36) {
-        e.attackType = 'jumpkick'; e.stateTimer = 14;
+      if (e.type === 'burnov' && Math.random() < 0.34) {
+        e.attackType = 'bodySlam';
+        e.stateTimer = 22;
+      } else if (e.big && Math.random() < 0.42) {
+        e.attackType = 'charge';
+        e.stateTimer = 20;
+      } else if (
+        (e.type === 'ninja' || e.type === 'chin' || e.type === 'shadow' || e.type === 'illusion') &&
+        Math.random() < 0.36
+      ) {
+        e.attackType = 'jumpkick';
+        e.stateTimer = 14;
       } else {
         e.attackType = Math.random() < 0.42 ? 'kick' : 'punch';
         e.stateTimer = 15;
       }
-    } else if ((e.type === 'ninja' || e.type === 'chin') && e.aiCooldown <= 0 && Math.abs(dz) < 12 && Math.abs(dx) > 66 && Math.abs(dx) < 130 && Math.abs(e.y - target.y) < 16 && activeAttackers < 2 && Math.random() < 0.035) {
+    } else if (
+      (e.type === 'ninja' || e.type === 'chin') &&
+      e.aiCooldown <= 0 &&
+      Math.abs(dz) < 12 &&
+      Math.abs(dx) > 66 &&
+      Math.abs(dx) < 130 &&
+      Math.abs(e.y - target.y) < 16 &&
+      activeAttackers < 2 &&
+      Math.random() < 0.035
+    ) {
       e.state = 'windup';
       e.attackType = 'jumpkick';
       e.stateTimer = 14;
     } else {
-      let mx = 0, mz = 0;
+      let mx = 0;
+      let mz = 0;
       if (Math.abs(distX) > 5) mx = Math.sign(distX) * e.speed;
       if (Math.abs(dz) > 4) mz = Math.sign(dz) * e.speed * 0.65;
       const nextG = getGroundInfo(e.x + mx * 6, e.y);
       if (nextG.pit) mx = 0;
       e.x += mx;
       e.z += mz;
-      e.state = (mx !== 0 || mz !== 0) ? 'walk' : 'idle';
+      e.state = mx !== 0 || mz !== 0 ? 'walk' : 'idle';
     }
   }
 
@@ -1219,6 +1518,10 @@ export function updateEnemy(e: Enemy): void {
 
 export function updateWorldObjects(): void {
   if (state.bossBanner.timer > 0) state.bossBanner.timer--;
+  if (state.lastTargetTimer > 0) {
+    state.lastTargetTimer--;
+    if (state.lastTargetTimer === 0) state.lastTargetEnemyId = null;
+  }
   if (state.comboTimer > 0) {
     state.comboTimer--;
     if (state.comboTimer === 0) state.comboCount = 0;
@@ -1230,7 +1533,57 @@ export function updateWorldObjects(): void {
       it.x += it.vx;
       it.y += it.vy;
       it.vy -= 0.25;
-      if (it.y <= g.floorY) { it.y = g.floorY; it.vy = 0; it.vx = 0; }
+      if (it.y <= g.floorY) {
+        it.y = g.floorY;
+        it.vy = 0;
+        it.vx = 0;
+      }
+    }
+  }
+
+  // Thrown Crates & Rolling Oil Barrels!
+  for (let i = state.thrownCrates.length - 1; i >= 0; i--) {
+    const tc = state.thrownCrates[i];
+    tc.x += tc.vx;
+    tc.y += tc.vy;
+    tc.vy -= 0.26;
+    tc.rot += Math.sign(tc.vx) * 0.22;
+
+    // Bowl over enemies in path!
+    for (const e of state.enemies) {
+      if (e.state === 'dead' || e.state === 'teleport' || tc.hitSet.has(e.id)) continue;
+      if (Math.abs(e.x - tc.x) < 26 && Math.abs(e.z - tc.z) < 18 && Math.abs(e.y + 20 - tc.y) < 30) {
+        tc.hitSet.add(e.id);
+        damageEnemy(e, tc.owner, 24, Math.sign(tc.vx) * 4.4, 4.2, true, true);
+        addFloat(
+          e.x,
+          e.y + 54,
+          e.z,
+          tc.kind === 'barrel' ? 'BARREL ROLL!' : 'CRATE SMASH!',
+          '#facc15'
+        );
+      }
+    }
+
+    const g = getGroundInfo(tc.x, tc.y);
+    const offscreen = tc.x < state.cameraX - 30 || tc.x > state.cameraX + W + 30;
+    if (offscreen || (g.pit && tc.y < -30)) {
+      state.thrownCrates.splice(i, 1);
+      continue;
+    }
+
+    if (tc.y <= g.floorY && !g.pit) {
+      tc.y = g.floorY;
+      if (tc.kind === 'barrel' && tc.bounces < 2) {
+        tc.bounces++;
+        tc.vy = 2.1 / tc.bounces;
+        tc.vx *= 0.85;
+        audio.sfx('bounce');
+      } else {
+        shatterCrateFX(tc.x, tc.y, tc.z, tc.kind, tc.drop);
+        addScore(tc.owner, 150);
+        state.thrownCrates.splice(i, 1);
+      }
     }
   }
 
@@ -1241,7 +1594,11 @@ export function updateWorldObjects(): void {
       d.x += d.vx;
       d.y += d.vy;
       d.vy -= 0.25;
-      if (d.y <= g.floorY) { d.y = g.floorY; d.vy = 0; d.vx *= 0.4; }
+      if (d.y <= g.floorY) {
+        d.y = g.floorY;
+        d.vy = 0;
+        d.vx *= 0.4;
+      }
     } else {
       d.vx *= 0.8;
       d.x += d.vx;
@@ -1309,5 +1666,3 @@ export function updateWorldObjects(): void {
     if (state.floatingTexts[i].life <= 0) state.floatingTexts.splice(i, 1);
   }
 }
-
-// =========================================================================

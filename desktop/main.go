@@ -50,7 +50,7 @@ func main() {
 		AutoFocus: true,
 		DataPath:  dataDir,
 		WindowOptions: webview2.WindowOptions{
-			Title:  "双截龙 II：复仇 — FC 7关重制版",
+			Title:  "双截龙 II：复仇 — FC 9关单人终极版 v5.0",
 			Width:  1220,
 			Height: 760,
 			Center: true,

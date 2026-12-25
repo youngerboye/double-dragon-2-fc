@@ -2,6 +2,7 @@ export type ScreenMode =
   | 'loading'
   | 'title'
   | 'prologue'
+  | 'cutscene'
   | 'intro'
   | 'playing'
   | 'paused'
@@ -9,10 +10,13 @@ export type ScreenMode =
   | 'gameover'
   | 'victory';
 
+export type CutsceneId = 'chopperBoard' | 'convoyChase' | 'sanctumGate';
 export type ControlMode = 'classic' | 'modern';
+export type InputTimingMode = 'standard' | 'hardcore';
 export type SpriteLayout = 'hero12' | 'enemy8';
-export type WeaponType = 'pipe' | 'knife' | 'whip' | 'dynamite';
+export type WeaponType = 'pipe' | 'knife' | 'whip' | 'dynamite' | 'shovel' | 'chain';
 export type ItemType = WeaponType | 'meat';
+export type CrateKind = 'wood' | 'barrel';
 export type EnemyType =
   | 'williams'
   | 'roper'
@@ -25,7 +29,15 @@ export type EnemyType =
   | 'shadow';
 
 export type BgKey = 'title' | 'turf' | 'heliport' | 'chopper' | 'traproom' | 'sanctum';
-export type TrackName = 'title' | 'stage1' | 'stage2' | 'stage3' | 'boss' | 'ending';
+export type TrackName =
+  | 'title'
+  | 'stage1'
+  | 'stage2'
+  | 'chopper'
+  | 'stage3'
+  | 'boss'
+  | 'finalBoss'
+  | 'ending';
 
 export type SfxName =
   | 'swing'
@@ -40,6 +52,8 @@ export type SfxName =
   | 'pickup'
   | 'heal'
   | 'crate'
+  | 'crateThrow'
+  | 'disarm'
   | 'explode'
   | 'alarm'
   | 'orb'
@@ -54,7 +68,8 @@ export type SfxName =
   | 'burnovPoof'
   | 'block'
   | 'doorOpen'
-  | 'ceilingSlam';
+  | 'ceilingSlam'
+  | 'gunshot';
 
 export interface SpriteAsset {
   img: HTMLImageElement;
@@ -91,7 +106,7 @@ export interface LadderDef {
 export interface PitDef {
   x1: number;
   x2: number;
-  kind: 'chasm' | 'spikes';
+  kind: 'chasm' | 'spikes' | 'highway' | 'shaft';
 }
 
 export interface ConveyorDef {
@@ -124,6 +139,7 @@ export interface CrateSpawnDef {
   x: number;
   z: number;
   elev?: number;
+  kind?: CrateKind;
   drop: ItemType;
 }
 
@@ -150,9 +166,12 @@ export interface MissionConfig {
   subtitle: string;
   story: string;
   tip: string;
+  cutsceneBefore?: CutsceneId;
   width: number;
   bg: BgKey;
   bgm: TrackName;
+  bossBgm?: TrackName;
+  stageSpecial?: 'truck' | 'elevator';
   platforms: PlatformDef[];
   ladders: LadderDef[];
   pits: PitDef[];
@@ -187,6 +206,11 @@ export interface HeldWeapon {
   uses: number;
 }
 
+export interface CarriedCrate {
+  kind: CrateKind;
+  drop: ItemType;
+}
+
 export interface FighterBase {
   sheet: string;
   name: string;
@@ -214,6 +238,7 @@ export interface FighterBase {
   layout?: SpriteLayout;
   phase2?: boolean;
   idx?: number;
+  carrying?: CarriedCrate | null;
 }
 
 export interface Player extends FighterBase {
@@ -226,6 +251,7 @@ export interface Player extends FighterBase {
   crouchTimer: number;
   grabTarget: Enemy | null;
   grabHits: number;
+  carrying: CarriedCrate | null;
 }
 
 export interface Enemy extends FighterBase {
@@ -251,8 +277,23 @@ export interface WorldCrate {
   z: number;
   y: number;
   hp: number;
+  kind: CrateKind;
   drop: ItemType;
   hitFlash: number;
+}
+
+export interface ThrownCrate {
+  owner: Player;
+  kind: CrateKind;
+  drop: ItemType;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  rot: number;
+  hitSet: Set<string>;
+  bounces: number;
 }
 
 export interface WorldItem {
@@ -370,9 +411,9 @@ export interface BossBanner {
 
 export interface GameState {
   screen: ScreenMode;
-  gameMode: number; // 0=1P, 1=2P A Coop, 2=2P B PvP
   difficulty: number; // 0=Practice, 1=Warrior, 2=Supreme Master
   controlMode: ControlMode;
+  inputTiming: InputTimingMode; // standard | hardcore
   titleCursor: number;
   missionIdx: number;
   encounterIdx: number;
@@ -381,9 +422,15 @@ export interface GameState {
   goArrowTimer: number;
   exitDoorOpen: boolean;
   prologueTimer: number;
+  cutsceneId: CutsceneId | null;
+  cutsceneTimer: number;
+  victoryTimer: number;
   flyingSpikeTimer: number;
   credits: number;
+  creditsUsed: number;
   hiScore: number;
+  maxCombo: number;
+  koCount: number;
   stageTimer: number;
   stageTimerTick: number;
   frame: number;
@@ -399,9 +446,12 @@ export interface GameState {
   bossBanner: BossBanner;
   comboCount: number;
   comboTimer: number;
+  lastTargetEnemyId: string | null;
+  lastTargetTimer: number;
   players: Player[];
   enemies: Enemy[];
   crates: WorldCrate[];
+  thrownCrates: ThrownCrate[];
   items: WorldItem[];
   props: WorldProp[];
   afterimages: Afterimage[];
