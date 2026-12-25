@@ -454,27 +454,35 @@ function tryLiftCrate(p: Player): boolean {
 
 export function respawnFromPit(p: Player): void {
   const m = MISSIONS[state.missionIdx];
-  damagePlayer(p, 10, 0, false);
-  if (p.hp <= 0) {
-    p.lives--;
-    if (p.lives <= 0) {
-      p.state = 'dead';
-      return;
-    }
-    p.hp = p.maxHp;
-  }
   let safeX = Math.max(state.cameraX + 36, p.x - 44);
   if (m.stageSpecial === 'truck' || m.stageSpecial === 'elevator') {
     safeX = 213;
   } else {
     for (const pit of m.pits) {
-      if (safeX >= pit.x1 - 16 && safeX <= pit.x2 + 16) safeX = pit.x1 - 24;
+      if (safeX >= pit.x1 - 16 && safeX <= pit.x2 + 16) safeX = Math.max(36, pit.x1 - 28);
+    }
+    // Pull camera back if it already scrolled past the left edge of a wide pit (M6 gears / M8 vanishing platforms)!
+    if (state.cameraLockX === null && safeX < state.cameraX + 28) {
+      state.cameraX = Math.max(0, safeX - 72);
     }
   }
   p.x = safeX;
   p.y = 32;
   p.vx = 0;
   p.vy = 0;
+  p.carrying = null;
+  p.grabTarget = null;
+
+  damagePlayer(p, 10, 0, false);
+  if (p.hp <= 0) {
+    p.lives--;
+    if (p.lives <= 0) {
+      p.y = 0;
+      p.state = 'dead';
+      return;
+    }
+    p.hp = p.maxHp;
+  }
   p.state = 'jump';
   p.invulnTimer = 80;
   addFloat(p.x, p.y + 42, p.z, 'WATCH YOUR STEP!', '#f87858');
@@ -1503,7 +1511,8 @@ export function updateEnemy(e: Enemy): void {
       if (Math.abs(distX) > 5) mx = Math.sign(distX) * e.speed;
       if (Math.abs(dz) > 4) mz = Math.sign(dz) * e.speed * 0.65;
       const nextG = getGroundInfo(e.x + mx * 6, e.y);
-      if (nextG.pit) mx = 0;
+      const isOffscreen = state.cameraLockX !== null && (e.x < state.cameraLockX + 12 || e.x > state.cameraLockX + W - 12);
+      if (nextG.pit && !isOffscreen) mx = 0;
       e.x += mx;
       e.z += mz;
       e.state = mx !== 0 || mz !== 0 ? 'walk' : 'idle';

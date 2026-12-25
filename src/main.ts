@@ -250,17 +250,36 @@ function updateGame(): void {
   if (state.screen === 'gameover') {
     if (keysJust.has('Enter') || keysJust.has('Space')) {
       if (state.credits > 0) {
+        const mCur = MISSIONS[state.missionIdx];
         state.credits--;
         state.creditsUsed++;
         state.players.forEach((p) => {
           p.lives = 3;
           p.hp = p.maxHp;
+          p.y = 0;
+          p.vx = 0;
+          p.vy = 0;
+          p.carrying = null;
+          p.grabTarget = null;
+          p.ladderRef = null;
+          if (mCur.stageSpecial === 'truck' || mCur.stageSpecial === 'elevator') {
+            p.x = 213;
+          } else {
+            for (const pit of mCur.pits) {
+              if (p.x >= pit.x1 - 16 && p.x <= pit.x2 + 16) {
+                p.x = Math.max(36, pit.x1 - 28);
+                if (state.cameraLockX === null && p.x < state.cameraX + 28) {
+                  state.cameraX = Math.max(0, p.x - 72);
+                }
+              }
+            }
+          }
           p.state = 'idle';
           p.invulnTimer = 90;
         });
         state.screen = 'playing';
         audio.sfx('start');
-        audio.playBgm(MISSIONS[state.missionIdx].bgm);
+        audio.playBgm(mCur.bgm);
       } else {
         state.screen = 'title';
         audio.playBgm('title');

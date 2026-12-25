@@ -99,7 +99,7 @@ export function gearState(g: GearDef): 'stopped' | 'warn' | 'spinning' {
 }
 
 export function vanishPlatState(vp: VanishPlatformDef): 'solid' | 'blink' | 'gone' {
-  const t = (state.frame + vp.slot * 42) % 220;
+  const t = (((state.frame - vp.slot * 42) % 220) + 220) % 220;
   if (t < 105) return 'solid';
   if (t < 140) return 'blink';
   return 'gone';

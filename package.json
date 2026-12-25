@@ -1,6 +1,6 @@
 {
   "name": "double-dragon-2-fc",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "private": true,
   "type": "module",
   "description": "FC/NES Double Dragon II: The Revenge - 9-Mission Solo Master Edition (TypeScript + Vite + Win11 WebView2)",

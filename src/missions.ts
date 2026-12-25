@@ -90,11 +90,11 @@ export const MISSIONS: MissionConfig[] = [
     ],
     encounters: [
       {
-        lockX: 120,
+        lockX: 35,
         enemies: [
-          { type: 'ninja', xOff: 420, z: 152 },
-          { type: 'roper', xOff: 440, z: 174, weapon: 'shovel' },
-          { type: 'linda', xOff: -24, z: 162, weapon: 'whip' }
+          { type: 'ninja', xOff: 380, z: 152 },
+          { type: 'roper', xOff: 405, z: 174, weapon: 'shovel' },
+          { type: 'linda', xOff: -16, z: 162, weapon: 'whip' }
         ]
       },
       {
@@ -102,7 +102,7 @@ export const MISSIONS: MissionConfig[] = [
         enemies: [
           { type: 'ninja', xOff: 420, z: 154 },
           { type: 'linda', xOff: 445, z: 172, weapon: 'whip' },
-          { type: 'roper', xOff: -24, z: 166, weapon: 'dynamite' }
+          { type: 'roper', xOff: -10, z: 166, weapon: 'dynamite' }
         ]
       },
       {
@@ -233,8 +233,8 @@ export const MISSIONS: MissionConfig[] = [
     platforms: [],
     ladders: [],
     pits: [
-      { x1: -20, x2: 46, kind: 'highway' },
-      { x1: 380, x2: 450, kind: 'highway' }
+      { x1: -200, x2: 46, kind: 'highway' },
+      { x1: 380, x2: 650, kind: 'highway' }
     ],
     conveyors: [],
     gears: [],
@@ -320,7 +320,7 @@ export const MISSIONS: MissionConfig[] = [
         enemies: [
           { type: 'chin', xOff: 365, z: 162, isBoss: true },
           { type: 'ninja', xOff: 415, z: 148 },
-          { type: 'linda', xOff: -24, z: 176, weapon: 'whip' }
+          { type: 'linda', xOff: -10, z: 176, weapon: 'whip' }
         ]
       }
     ]
@@ -338,8 +338,8 @@ export const MISSIONS: MissionConfig[] = [
     platforms: [],
     ladders: [],
     pits: [
-      { x1: -20, x2: 56, kind: 'shaft' },
-      { x1: 370, x2: 450, kind: 'shaft' }
+      { x1: -200, x2: 56, kind: 'shaft' },
+      { x1: 370, x2: 650, kind: 'shaft' }
     ],
     conveyors: [],
     gears: [],
